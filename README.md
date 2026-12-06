@@ -76,6 +76,10 @@ Installer and service parameters.
 
 Your credentials stay in Home Assistant and go only to Grünbeck's sign-in service. Logs and diagnostics are redacted.
 
+## Credits
+
+The knowledge of how the Grünbeck cloud works (sign-in flow, API endpoints, live-value sessions) comes from the MIT-licensed [pygruenbeck_cloud](https://github.com/p0l0/pygruenbeck_cloud) library and the [hagruenbeck_cloud](https://github.com/p0l0/hagruenbeck_cloud) integration by p0l0. This integration is a separate implementation; no code was taken from either project. Thank you for working out the protocol.
+
 ## Trademarks
 
 This is an independent community project. It is not affiliated with, endorsed by or supported by Grünbeck AG. "Grünbeck", "softliQ" and the product names mentioned here are trademarks of their respective owners and are used only to say which devices the integration works with. The integration icon is original artwork made for this project (drawn by `tools/brand_icon.py`), not the manufacturer's logo.
