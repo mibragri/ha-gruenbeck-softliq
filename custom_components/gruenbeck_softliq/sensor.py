@@ -20,7 +20,7 @@ from .entity import GruenbeckEntity
 # Entities only read the coordinator's data
 PARALLEL_UPDATES = 0
 
-STEP_OPTIONS = sorted(set(REGENERATION_STEPS.values())) + ["unknown"]
+STEP_OPTIONS = [*sorted(set(REGENERATION_STEPS.values())), "other"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -38,7 +38,7 @@ def _rt(key: str) -> Callable[[SoftenerData], Any]:
 
 def _step(data: SoftenerData) -> str | None:
     raw = data.realtime.get("mregstatus")
-    return None if raw is None else REGENERATION_STEPS.get(raw, "unknown")
+    return None if raw is None else REGENERATION_STEPS.get(raw, "other")
 
 
 def _aware(value: datetime | None) -> datetime | None:

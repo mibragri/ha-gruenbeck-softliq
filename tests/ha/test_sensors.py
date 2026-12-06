@@ -67,3 +67,11 @@ async def test_live_and_cloud_failures_are_told_apart(hass, freezer, setup_integ
     await hass.async_block_till_done()
     cloud = state_of(hass, "binary_sensor", "cloud_connection")
     assert cloud.state == "off"
+
+
+async def test_unlisted_regeneration_step_is_other(hass, freezer, setup_integration, client):
+    client.realtime["mregstatus"] = 99
+    await go_live(hass, freezer)
+    step = state_of(hass, "sensor", "regeneration_step")
+    assert step.state == "other"
+    assert "other" in step.attributes["options"] and "unknown" not in step.attributes["options"]

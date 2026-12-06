@@ -86,7 +86,7 @@
           "displacement": "Verdrängen",
           "backwashing": "Rückspülen",
           "washing_out": "Auswaschen",
-          "unknown": "Unbekannt"
+          "other": "Sonstiger Schritt"
         }
       },
       "regeneration_step_remaining": {"name": "Regenerationsschritt Rest"},
