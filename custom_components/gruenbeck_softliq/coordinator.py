@@ -93,12 +93,15 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._live_again = False
         self._shutdown = False
         self._unexpected_logged = False
+        # Confirmed writes; a poll that read the parameters before one keeps the confirmed values.
+        self._writes = 0
         # Start of the known firmware hang: live start answered 5xx while REST works. Drives the repair issue only.
         self._repair_since: datetime | None = None
 
     async def _async_update_data(self) -> SoftenerData:
         try:
             device = await self.client.device(self.device_id)
+            writes = self._writes
             parameters = await self.client.parameters(self.device_id)
             salt, water = await self._fetch_history()
         except AuthError as err:
@@ -133,6 +136,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 water_history=water or (),
             )
         self._update_versions(current.device, device)
+        if self._writes != writes:
+            # A write was confirmed after this poll read the parameters: keep what it confirmed.
+            parameters = current.parameters
         return replace(
             current,
             device=device,
@@ -365,6 +371,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         except GruenbeckError as err:
             await self.async_request_refresh()
             raise self._cloud_error(err) from err
+        self._writes += 1
         self._publish(
             replace(self.data, parameters={**self.data.parameters, **confirmed})
         )
