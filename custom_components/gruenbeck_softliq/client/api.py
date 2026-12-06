@@ -19,18 +19,28 @@ API_HEADERS = {
 RECENT_RESPONSES = 20
 
 
-def _body(text: str) -> Any:
-    try:
-        return json.loads(text) if text else None
-    except ValueError:
-        return text[:500]
-
-
 class Answer(NamedTuple):
-    """Status and body of one API answer. The body is parsed once: JSON, None when empty, else the text cut to 500 characters."""
+    """Status and body of one API answer, parsed once."""
 
     status: int
+    # JSON; None when empty; else the text cut to 500 characters
     body: Any
+    is_json: bool
+
+    @classmethod
+    def parse(cls, status: int, text: str) -> Answer:
+        """Parse the body text."""
+        try:
+            return cls(status, json.loads(text) if text else None, True)
+        except ValueError:
+            return cls(status, text[:500], False)
+
+    @property
+    def json(self) -> Any:
+        """The body for callers that need JSON; a maintenance or error page raises."""
+        if not self.is_json:
+            raise CloudResponseError(self.status, "response is not JSON")
+        return self.body
 
 
 def same_value(sent: Any, echoed: Any) -> bool:
@@ -116,7 +126,7 @@ class Api:
                 {"method": method, "path": path, "status": err.status, "body": None}
             )
             raise
-        answer = Answer(response.status, _body(response.text))
+        answer = Answer.parse(response.status, response.text)
         ring.append(
             {
                 "method": method,
@@ -129,7 +139,7 @@ class Api:
 
     async def devices(self) -> list[SoftenerDevice]:
         """Softeners of the account (other device types are left out)."""
-        data = (await self._call("GET", "/api/devices")).body
+        data = (await self._call("GET", "/api/devices")).json
         if not isinstance(data, list):
             raise CloudResponseError(200, "device list is not a list")
         return [
@@ -145,7 +155,7 @@ class Api:
                 await self._call(
                     "GET", f"/api/devices/{device_id}/", device_id=device_id
                 )
-            ).body
+            ).json
         )
         if device.id != device_id:
             raise CloudResponseError(200, "the cloud answered for a different device")
@@ -157,7 +167,7 @@ class Api:
             await self._call(
                 "GET", f"/api/devices/{device_id}/parameters", device_id=device_id
             )
-        ).body
+        ).json
         if not isinstance(data, dict):
             raise CloudResponseError(200, "parameters are not an object")
         return data
@@ -171,7 +181,7 @@ class Api:
                     f"/api/devices/{device_id}/measurements/salt",
                     device_id=device_id,
                 )
-            ).body
+            ).json
         )
 
     async def water_history(self, device_id: str) -> list[DailyUsage]:
@@ -183,14 +193,14 @@ class Api:
                     f"/api/devices/{device_id}/measurements/water",
                     device_id=device_id,
                 )
-            ).body
+            ).json
         )
 
     async def set_parameters(
         self, device_id: str, changes: dict[str, Any]
     ) -> dict[str, Any]:
         """Write and check that the answer reports every changed value."""
-        status, body = await self._call(
+        status, body, _ = await self._call(
             "PATCH",
             f"/api/devices/{device_id}/parameters",
             device_id=device_id,
@@ -262,7 +272,7 @@ class Api:
 
     async def negotiate(self) -> str:
         """Access token for the live channel."""
-        body = (await self._call("GET", "/api/realtime/negotiate", live=True)).body
+        body = (await self._call("GET", "/api/realtime/negotiate", live=True)).json
         if not isinstance(body, dict) or not body.get("accessToken"):
             raise CloudResponseError(200, "negotiate answer without accessToken")
         return str(body["accessToken"])
