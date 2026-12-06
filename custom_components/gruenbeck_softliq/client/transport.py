@@ -18,6 +18,7 @@ from .errors import CloudConnectionError, CloudResponseError, RateLimitedError
 
 _LOGGER = logging.getLogger(__name__)
 MAX_RETRY_AFTER_S = 300.0
+MAX_BODY_BYTES = 4_000_000
 
 
 @dataclass(frozen=True)
@@ -126,10 +127,7 @@ class Transport:
                 allow_redirects=allow_redirects,
                 timeout=self._timeout,
             ) as resp:
-                try:
-                    text = await resp.text()
-                except UnicodeDecodeError as err:
-                    raise CloudResponseError(resp.status, f"{method} {path} body is not valid text") from err
+                text = await self._read_text(resp, method, path)
                 response = Response(resp.status, resp.headers.copy(), text)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudConnectionError(f"{method} {path}: {type(err).__name__}") from err
@@ -137,3 +135,18 @@ class Transport:
             self._last = self._clock()
         _LOGGER.debug("%s %s -> %s", method, path, response.status)
         return response
+
+    @staticmethod
+    async def _read_text(resp: aiohttp.ClientResponse, method: str, path: str) -> str:
+        """Body as text, at most MAX_BODY_BYTES (content.read(n) may return less than n, so read in chunks)."""
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in resp.content.iter_any():
+            size += len(chunk)
+            if size > MAX_BODY_BYTES:
+                raise CloudResponseError(resp.status, f"{method} {path} answer too large")
+            chunks.append(chunk)
+        try:
+            return b"".join(chunks).decode(resp.charset or "utf-8")
+        except (UnicodeDecodeError, LookupError) as err:
+            raise CloudResponseError(resp.status, f"{method} {path} body is not valid text") from err
