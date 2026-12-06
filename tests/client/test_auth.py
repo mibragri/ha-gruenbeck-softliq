@@ -248,3 +248,65 @@ async def test_network_error_after_the_password_stays_retryable(session, endpoin
         await auth.access_token()
     monkeypatch.setattr(auth._transport, "request", real)
     assert await auth.access_token() == "access-1"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"access_token": "a"},  # incomplete
+        {"access_token": "a", "refresh_token": "r", "expires_on": "soon", "tenant": TENANT},
+    ],
+)
+def test_from_dict_rejects_broken_tokens(data):
+    assert TokenSet.from_dict(data) is None
+
+
+@pytest.mark.parametrize(("text", "message"), [("<html>captcha</html>", "not JSON"), ('{"ok": 1}', "no status")])
+async def test_unreadable_sign_in_answer(session, endpoints, state, text, message):
+    state.overrides[f"{TENANT}/SelfAsserted"] = (200, text)
+    with pytest.raises(LoginPageChangedError, match=message):
+        await make_auth(session, endpoints, state).access_token()
+
+
+def test_sign_in_urls_stay_on_the_login_host(session, endpoints, state):
+    auth = make_auth(session, endpoints, state)
+    assert auth._login_url("/t/P/SelfAsserted") == endpoints.login + "/t/P/SelfAsserted"
+    with pytest.raises(LoginPageChangedError):
+        auth._login_url("@evil.example/x")
+
+
+async def test_invalidate_without_tokens_changes_nothing(session, endpoints, state):
+    auth = make_auth(session, endpoints, state)
+    auth.invalidate()
+    assert state.calls == []
+    assert await auth.access_token() == "access-1"
+
+
+async def test_refresh_answer_without_token_is_a_rejection(session, endpoints, state):
+    state.overrides[f"{TENANT}/oauth2/v2.0/token"] = (200, '{"token_type": "Bearer"}')
+    tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
+    with pytest.raises(AuthError):
+        await make_auth(session, endpoints, state, tokens=tokens)._refresh(tokens)
+
+
+@pytest.mark.parametrize(
+    ("body", "cause"),
+    [('{"token_type": "Bearer"}', "without access_token"), ('{"access_token": "a"}', "without expiry")],
+)
+async def test_token_answer_without_token_or_expiry(session, endpoints, state, body, cause):
+    state.overrides[f"{TENANT}/oauth2/v2.0/token"] = (200, body)
+    with pytest.raises(LoginPageChangedError) as err:
+        await make_auth(session, endpoints, state).access_token()
+    assert cause in str(err.value.__cause__)
+
+
+async def test_expiry_from_expires_in_and_kept_refresh_token(session, endpoints, state):
+    """A refresh answer may carry expires_in instead of expires_on and no new refresh token."""
+    state.overrides[f"{TENANT}/oauth2/v2.0/token"] = (200, '{"access_token": "new", "expires_in": 3600}')
+    saved = []
+    tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
+    auth = make_auth(session, endpoints, state, tokens=tokens, saved=saved)
+    before = time.time()
+    assert await auth.access_token() == "new"
+    assert saved[-1].refresh_token == "refresh-old"
+    assert before + 3600 <= saved[-1].expires_on <= time.time() + 3600

@@ -1,9 +1,11 @@
 """REST calls against the fake cloud."""
+import json
+
 import pytest
 
-from custom_components.gruenbeck_softliq.client.api import Api
+from custom_components.gruenbeck_softliq.client.api import Api, _body, same_value
 from custom_components.gruenbeck_softliq.client.auth import Auth
-from custom_components.gruenbeck_softliq.client.errors import CloudResponseError, WriteError
+from custom_components.gruenbeck_softliq.client.errors import CloudResponseError, LiveStartError, WriteError
 from custom_components.gruenbeck_softliq.client.transport import Transport
 from tests.fake_cloud import TENANT
 
@@ -135,3 +137,53 @@ async def test_set_parameters_rejects_different_echo(api, state, sent, echo):
     state.patch_echo = echo
     with pytest.raises(WriteError):
         await api.set_parameters("dev-0001", sent)
+
+
+@pytest.mark.parametrize(
+    ("call", "path", "body", "message"),
+    [
+        (lambda api: api.devices(), "/api/devices", '{"items": []}', "device list is not a list"),
+        (lambda api: api.parameters("dev-0001"), "/api/devices/dev-0001/parameters", "[]", "parameters are not an object"),
+        (lambda api: api.device("dev-0001"), "/api/devices/dev-0001/", '{"id": "dev-0002", "serialNumber": "SN2"}', "different device"),
+        (lambda api: api.negotiate(), "/api/realtime/negotiate", '{"url": "x"}', "without accessToken"),
+    ],
+)
+async def test_unexpected_answer_shapes(api, state, call, path, body, message):
+    state.overrides[path] = (200, body)
+    with pytest.raises(CloudResponseError, match=message):
+        await call(api)
+
+
+async def test_devices_lists_softeners_only(api, state):
+    other = {"id": "dev-9", "serialNumber": "SN9", "series": "GENO-mat"}
+    state.overrides["/api/devices"] = (200, json.dumps([state.device, other, "junk"]))
+    assert [d.id for d in await api.devices()] == ["dev-0001"]
+
+
+async def test_realtime_enter_client_error_is_not_a_start_error(api, state):
+    state.overrides["/api/devices/dev-0001/realtime/enter"] = (404, "")
+    with pytest.raises(CloudResponseError) as err:
+        await api.realtime_enter("dev-0001")
+    assert err.value.status == 404 and not isinstance(err.value, LiveStartError)
+
+
+async def test_realtime_refresh_values_and_non_object(api, state):
+    path = "/api/devices/dev-0001/realtime/refresh"
+    state.overrides[path] = (200, '{"id": "SN0000TEST", "mflow1": 0.2}')
+    assert await api.realtime_refresh("dev-0001") == {"id": "SN0000TEST", "mflow1": 0.2}
+    state.overrides[path] = (200, "[1]")
+    assert await api.realtime_refresh("dev-0001") == {}
+
+
+def test_recorded_body_that_is_not_json_is_cut():
+    assert _body("") is None
+    assert _body('{"a": 1}') == {"a": 1}
+    assert _body("x" * 600) == "x" * 500
+
+
+def test_same_value_for_plain_strings():
+    assert same_value("eco", "eco")
+    assert not same_value("eco", "power")
+    assert not same_value("02:00", "--:--")
+    assert not same_value("1", 1)
+    assert same_value(None, None)

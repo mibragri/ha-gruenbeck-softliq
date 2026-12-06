@@ -6,7 +6,13 @@ async def test_facade_end_to_end(session, endpoints, state):
     saved = []
     client = GruenbeckClient(session, state.username, state.password, endpoints=endpoints, min_gap=0, on_tokens=saved.append)
     [device] = await client.devices()
+    assert (await client.device(device.id)).serial == "SN0000TEST"
     assert (await client.parameters(device.id))["psetsoft"] == 5
+    assert (await client.salt_history(device.id))[-1].value == 125.0
+    assert (await client.water_history(device.id))[-1].value == 140.0
+    assert (await client.set_parameters(device.id, {"pmode": 1}))["pmode"] == 1
+    await client.regenerate(device.id)
+    assert ("POST", f"/api/devices/{device.id}/regenerate") in state.calls
     values = await client.live(device.id, device.serial, 0.5)
     assert values["msaltrange"] == 60
     assert saved, "tokens must be reported for persistence"
