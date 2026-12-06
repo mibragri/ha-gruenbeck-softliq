@@ -1,5 +1,6 @@
 """REST polling: data, hourly history, backoff, auth failure, error events."""
 from dataclasses import replace
+import logging
 from datetime import UTC, datetime, timedelta
 
 from pytest_homeassistant_custom_component.common import async_capture_events
@@ -82,6 +83,7 @@ async def test_new_error_fires_event(hass, setup_integration, client):
 
 
 async def test_history_error_keeps_device_available(hass, setup_integration, client, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.gruenbeck_softliq")
     coordinator = setup_integration.runtime_data
     before = coordinator.data.salt_history
     client.history_error = CloudResponseError(404, "GET /api/devices/<device>/measurements/salt returned 404")
@@ -90,10 +92,11 @@ async def test_history_error_keeps_device_available(hass, setup_integration, cli
         await coordinator.async_refresh()
         assert coordinator.last_update_success
         assert coordinator.data.salt_history == before
-    assert caplog.text.count("history") == 1
+    assert [r.levelno for r in caplog.records if "history" in r.getMessage()] == [logging.INFO]
     salt_last_day = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "dev-0001_salt_last_day")
     assert hass.states.get(salt_last_day).state == "125.0"
     client.history_error = None
     coordinator._history_fetched = None
     await coordinator.async_refresh()
     assert client.calls.count("water_history") == 2
+    assert any(r.levelno == logging.INFO and r.getMessage() == "Grünbeck history available again" for r in caplog.records)
