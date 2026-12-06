@@ -14,6 +14,9 @@ from .const import WEEKDAYS
 from .coordinator import GruenbeckCoordinator
 from .entity import GruenbeckEntity
 
+# One write at a time: the cloud serializes requests anyway
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     coordinator = entry.runtime_data

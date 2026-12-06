@@ -11,6 +11,9 @@ from .const import HARDNESS_UNIT_OPTIONS, OPERATION_MODES, REGENERATION_MODES, W
 from .coordinator import GruenbeckCoordinator
 from .entity import GruenbeckEntity
 
+# One write at a time: the cloud serializes requests anyway
+PARALLEL_UPDATES = 1
+
 # (key, parameter, mapping, enabled by default)
 SELECTS: tuple[tuple[str, str, dict[int, str], bool], ...] = (
     ("operation_mode", "pmode", OPERATION_MODES, True),

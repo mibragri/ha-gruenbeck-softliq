@@ -17,6 +17,9 @@ from .const import HARDNESS_UNITS, REGENERATION_STEPS
 from .coordinator import GruenbeckCoordinator, SoftenerData
 from .entity import GruenbeckEntity
 
+# Entities only read the coordinator's data
+PARALLEL_UPDATES = 0
+
 STEP_OPTIONS = sorted(set(REGENERATION_STEPS.values())) + ["unknown"]
 
 
