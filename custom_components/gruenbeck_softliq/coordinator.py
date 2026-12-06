@@ -24,6 +24,7 @@ from .client import (
     LoginPageChangedError,
     SoftenerDevice,
     WriteError,
+    mask,
 )
 from .const import (
     CONF_DEVICE_ID,
@@ -213,10 +214,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     def _mask(self, text: str) -> str:
         """Hide the device id and serial in texts that reach the log."""
-        secrets = {self.device_id, self.data.device.serial if self.data else ""}
-        for secret in sorted((s for s in secrets if s), key=len, reverse=True):
-            text = text.replace(secret, "<device>")
-        return text
+        serial = self.data.device.serial if self.data else ""
+        return mask(text, (self.device_id, serial), "<device>")
 
     @property
     def _issue_id(self) -> str:

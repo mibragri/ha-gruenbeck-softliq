@@ -25,14 +25,19 @@ SENSITIVE_KEYS = frozenset(
 )
 
 
+def mask(text: str, secrets: Iterable[str], replacement: str) -> str:
+    """Replace every non-empty secret in text, longest first, so no part of a longer one is left."""
+    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
+        text = text.replace(secret, replacement)
+    return text
+
+
 def redact(obj: Any, secrets: Iterable[str] = ()) -> Any:
     """Replace sensitive keys and every occurrence of the given secret strings (also in keys)."""
-    known = sorted({s for s in secrets if s}, key=len, reverse=True)
+    known = tuple(secrets)
 
     def scrub(text: str) -> str:
-        for secret in known:
-            text = text.replace(secret, REDACTED)
-        return text
+        return mask(text, known, REDACTED)
 
     def walk(value: Any) -> Any:
         if isinstance(value, dict):

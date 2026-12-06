@@ -21,7 +21,7 @@ from .errors import (
 )
 from .models import DailyUsage, DeviceError, SoftenerDevice
 from .realtime import LiveSession
-from .redact import REDACTED, redact
+from .redact import REDACTED, mask, redact
 from .transport import Transport
 
 __all__ = [
@@ -42,6 +42,7 @@ __all__ = [
     "SoftenerDevice",
     "TokenSet",
     "WriteError",
+    "mask",
     "redact",
 ]
 
