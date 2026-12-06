@@ -70,11 +70,11 @@ async def test_collect_returns_pushed_values(live, state):
     assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
 
 
-async def test_enter_500_is_reported_and_socket_closed(live, state):
-    state.realtime_enter_status = 500
-    with pytest.raises(CloudResponseError) as err:
+async def test_enter_5xx_is_a_live_start_error_and_socket_closed(live, state):
+    state.realtime_enter_status = 503
+    with pytest.raises(LiveStartError) as err:
         await live.collect("dev-0001", "SN0000TEST", 0.5)
-    assert err.value.status == 500
+    assert err.value.status == 503
     await asyncio.sleep(0.1)
     assert state.sockets == []
     assert ("POST", "/api/devices/dev-0001/realtime/leave") not in state.calls
@@ -188,13 +188,6 @@ async def test_cancel_with_failing_leave_stays_cancelled(live, state, monkeypatc
         await task
     await asyncio.sleep(0.1)
     assert state.sockets == []
-
-
-async def test_enter_500_is_a_live_start_error(live, state):
-    state.realtime_enter_status = 503
-    with pytest.raises(LiveStartError) as err:
-        await live.collect("dev-0001", "SN0000TEST", 0.5)
-    assert err.value.status == 503
 
 
 def test_parse_frames_skips_non_objects():
