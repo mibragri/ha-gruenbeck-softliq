@@ -1,0 +1,123 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Grünbeck softliQ (unofficial)",
+        "description": "An existing Grünbeck Cloud integration was found in this Home Assistant.",
+        "menu_options": {
+          "takeover": "Use the account from the existing Grünbeck Cloud integration",
+          "credentials": "Enter email address and password"
+        }
+      },
+      "credentials": {
+        "title": "Grünbeck account",
+        "description": "The account you use in the Grünbeck app.",
+        "data": {"username": "Email address", "password": "Password"}
+      },
+      "device": {
+        "title": "Choose the softener",
+        "data": {"device_id": "Softener"}
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Grünbeck no longer accepts the stored sign-in for {username}. Enter the current password.",
+        "data": {"password": "Password"}
+      },
+      "reconfigure": {
+        "title": "Change account details",
+        "data": {"username": "Email address", "password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_auth": "Grünbeck rejected the email address or password.",
+      "cannot_connect": "The Grünbeck cloud could not be reached.",
+      "login_page_changed": "The Grünbeck sign-in page has changed. This integration needs an update.",
+      "no_devices": "No softener was found in this account.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "already_configured": "This softener is already set up.",
+      "wrong_account": "This account does not contain the softener of this entry.",
+      "old_integration_gone": "The existing Grünbeck Cloud integration is no longer there.",
+      "reauth_successful": "Signed in again.",
+      "reconfigure_successful": "Account details updated."
+    }
+  },
+  "issues": {
+    "live_fault": {
+      "title": "{name}: no live values for 3 hours",
+      "description": "The Grünbeck cloud has not delivered live values for {name} for 3 hours. This is usually the softener's own cloud connection hanging. Switch the softener off at the mains for about 30 seconds, then on again. The notice disappears as soon as live values arrive again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "salt_range": {"name": "Salt range"},
+      "salt_consumption": {"name": "Salt consumption"},
+      "salt_last_day": {"name": "Salt used, last reported day"},
+      "remaining_capacity": {"name": "Remaining capacity"},
+      "remaining_capacity_volume": {"name": "Remaining capacity volume"},
+      "current_flow": {"name": "Current flow"},
+      "soft_water_total": {"name": "Soft water total"},
+      "water_last_day": {"name": "Water used, last reported day"},
+      "regeneration_counter": {"name": "Regenerations"},
+      "regeneration_step": {
+        "name": "Regeneration step",
+        "state": {
+          "inactive": "Inactive",
+          "fill_salt_tank": "Filling salt tank",
+          "salting": "Salting",
+          "displacement": "Displacement",
+          "backwashing": "Backwashing",
+          "washing_out": "Washing out",
+          "unknown": "Unknown"
+        }
+      },
+      "regeneration_step_remaining": {"name": "Regeneration step remaining"},
+      "next_regeneration": {"name": "Next regeneration"},
+      "last_service": {"name": "Last service"},
+      "next_service": {"name": "Next service in"},
+      "raw_water_hardness": {"name": "Raw water hardness"},
+      "soft_water_hardness": {"name": "Soft water hardness"},
+      "last_live": {"name": "Last live value"}
+    },
+    "binary_sensor": {
+      "has_error": {"name": "Error"},
+      "cloud_connection": {"name": "Cloud connection"},
+      "live_connection": {"name": "Live connection"}
+    },
+    "select": {
+      "operation_mode": {"name": "Operating mode", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_mo": {"name": "Operating mode Monday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_tu": {"name": "Operating mode Tuesday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_we": {"name": "Operating mode Wednesday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_th": {"name": "Operating mode Thursday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_fr": {"name": "Operating mode Friday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_sa": {"name": "Operating mode Saturday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "operation_mode_su": {"name": "Operating mode Sunday", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individual"}},
+      "regeneration_mode": {"name": "Regeneration mode", "state": {"automatic": "Automatic", "fixed": "Fixed times"}},
+      "hardness_unit": {"name": "Hardness unit", "state": {"dh": "°dH", "fh": "°fH", "e": "°e", "mol_m3": "mol/m³", "ppm": "ppm"}}
+    },
+    "number": {
+      "raw_water_hardness_setting": {"name": "Raw water hardness setting"},
+      "soft_water_hardness_setting": {"name": "Soft water hardness setting"}
+    },
+    "time": {
+      "regeneration_time_mo": {"name": "Regeneration time Monday {slot}"},
+      "regeneration_time_tu": {"name": "Regeneration time Tuesday {slot}"},
+      "regeneration_time_we": {"name": "Regeneration time Wednesday {slot}"},
+      "regeneration_time_th": {"name": "Regeneration time Thursday {slot}"},
+      "regeneration_time_fr": {"name": "Regeneration time Friday {slot}"},
+      "regeneration_time_sa": {"name": "Regeneration time Saturday {slot}"},
+      "regeneration_time_su": {"name": "Regeneration time Sunday {slot}"}
+    },
+    "switch": {
+      "daylight_saving_time": {"name": "Automatic daylight saving time"},
+      "buzzer": {"name": "Buzzer on error"},
+      "push_notifications": {"name": "Push notifications"},
+      "email_notifications": {"name": "Email notifications"}
+    },
+    "button": {
+      "regenerate": {"name": "Start regeneration"}
+    }
+  }
+}

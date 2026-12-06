@@ -1,0 +1,49 @@
+"""Sensor and binary sensor states from the fixtures."""
+from datetime import timedelta
+
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from custom_components.gruenbeck_softliq.const import DOMAIN
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.helpers import entity_registry as er
+
+
+def state_of(hass, platform, key):
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"dev-0001_{key}")
+    assert entity_id, f"{platform}.{key} not registered"
+    return hass.states.get(entity_id)
+
+
+async def go_live(hass, freezer):
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_live_sensors_wait_for_live_data(hass, freezer, setup_integration):
+    assert state_of(hass, "sensor", "salt_range").state == STATE_UNAVAILABLE
+    assert state_of(hass, "binary_sensor", "live_connection").state == "off"
+    await go_live(hass, freezer)
+    assert state_of(hass, "sensor", "salt_range").state == "60"
+    assert state_of(hass, "sensor", "current_flow").state == "0.0"
+    assert state_of(hass, "sensor", "soft_water_total").state == "12345"
+    assert state_of(hass, "sensor", "regeneration_step").state == "inactive"
+    assert state_of(hass, "binary_sensor", "live_connection").state == "on"
+    assert state_of(hass, "sensor", "last_live").state != STATE_UNAVAILABLE
+
+
+async def test_rest_sensors(hass, setup_integration):
+    assert state_of(hass, "sensor", "next_regeneration").state == "2030-01-02T02:04:00+00:00"
+    assert state_of(hass, "sensor", "last_service").state == "2029-06-01"
+    raw = state_of(hass, "sensor", "raw_water_hardness")
+    assert raw.state == "20.0" and raw.attributes["unit_of_measurement"] == "°dH"
+    water = state_of(hass, "sensor", "water_last_day")
+    assert water.state == "140.0" and water.attributes["date"] == "2029-12-31"
+    assert state_of(hass, "sensor", "salt_last_day").state == "125.0"
+    assert state_of(hass, "binary_sensor", "cloud_connection").state == "on"
+
+
+async def test_error_sensor(hass, setup_integration):
+    problem = state_of(hass, "binary_sensor", "has_error")
+    assert problem.state == "off"
+    assert problem.attributes["errors"] == []

@@ -1,0 +1,115 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Grünbeck softliQ (inoffiziell)",
+        "description": "In diesem Home Assistant ist bereits eine Grünbeck-Cloud-Integration eingerichtet.",
+        "menu_options": {
+          "takeover": "Konto der vorhandenen Grünbeck-Cloud-Integration übernehmen",
+          "credentials": "E-Mail-Adresse und Passwort eingeben"
+        }
+      },
+      "credentials": {
+        "title": "Grünbeck-Konto",
+        "description": "Das Konto, mit dem du die Grünbeck-App nutzt.",
+        "data": {"username": "E-Mail-Adresse", "password": "Passwort"}
+      },
+      "device": {"title": "Enthärtungsanlage wählen", "data": {"device_id": "Anlage"}},
+      "reauth_confirm": {
+        "title": "Erneut anmelden",
+        "description": "Grünbeck akzeptiert die gespeicherte Anmeldung für {username} nicht mehr. Gib das aktuelle Passwort ein.",
+        "data": {"password": "Passwort"}
+      },
+      "reconfigure": {"title": "Kontodaten ändern", "data": {"username": "E-Mail-Adresse", "password": "Passwort"}}
+    },
+    "error": {
+      "invalid_auth": "Grünbeck hat E-Mail-Adresse oder Passwort abgelehnt.",
+      "cannot_connect": "Die Grünbeck-Cloud war nicht erreichbar.",
+      "login_page_changed": "Die Anmeldeseite von Grünbeck hat sich geändert. Die Integration braucht ein Update.",
+      "no_devices": "In diesem Konto wurde keine Enthärtungsanlage gefunden.",
+      "unknown": "Unerwarteter Fehler, siehe Protokoll."
+    },
+    "abort": {
+      "already_configured": "Diese Anlage ist bereits eingerichtet.",
+      "wrong_account": "Dieses Konto enthält die Anlage dieses Eintrags nicht.",
+      "old_integration_gone": "Die vorhandene Grünbeck-Cloud-Integration ist nicht mehr da.",
+      "reauth_successful": "Erneut angemeldet.",
+      "reconfigure_successful": "Kontodaten aktualisiert."
+    }
+  },
+  "issues": {
+    "live_fault": {
+      "title": "{name}: seit 3 Stunden keine Live-Werte",
+      "description": "Die Grünbeck-Cloud liefert für {name} seit 3 Stunden keine Live-Werte. Meist hängt dann die Cloud-Verbindung der Anlage selbst. Schalte die Anlage etwa 30 Sekunden stromlos und dann wieder ein. Der Hinweis verschwindet, sobald wieder Live-Werte kommen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "salt_range": {"name": "Salzreichweite"},
+      "salt_consumption": {"name": "Salzverbrauch"},
+      "salt_last_day": {"name": "Salzverbrauch, letzter gemeldeter Tag"},
+      "remaining_capacity": {"name": "Restkapazität"},
+      "remaining_capacity_volume": {"name": "Restkapazität Volumen"},
+      "current_flow": {"name": "Aktueller Durchfluss"},
+      "soft_water_total": {"name": "Weichwasser gesamt"},
+      "water_last_day": {"name": "Wasserverbrauch, letzter gemeldeter Tag"},
+      "regeneration_counter": {"name": "Regenerationen"},
+      "regeneration_step": {
+        "name": "Regenerationsschritt",
+        "state": {
+          "inactive": "Inaktiv",
+          "fill_salt_tank": "Solebehälter füllen",
+          "salting": "Besalzen",
+          "displacement": "Verdrängen",
+          "backwashing": "Rückspülen",
+          "washing_out": "Auswaschen",
+          "unknown": "Unbekannt"
+        }
+      },
+      "regeneration_step_remaining": {"name": "Regenerationsschritt Rest"},
+      "next_regeneration": {"name": "Nächste Regeneration"},
+      "last_service": {"name": "Letzte Wartung"},
+      "next_service": {"name": "Nächste Wartung in"},
+      "raw_water_hardness": {"name": "Rohwasserhärte"},
+      "soft_water_hardness": {"name": "Weichwasserhärte"},
+      "last_live": {"name": "Letzter Live-Wert"}
+    },
+    "binary_sensor": {
+      "has_error": {"name": "Störung"},
+      "cloud_connection": {"name": "Cloud-Verbindung"},
+      "live_connection": {"name": "Live-Verbindung"}
+    },
+    "select": {
+      "operation_mode": {"name": "Betriebsart", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_mo": {"name": "Betriebsart Montag", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_tu": {"name": "Betriebsart Dienstag", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_we": {"name": "Betriebsart Mittwoch", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_th": {"name": "Betriebsart Donnerstag", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_fr": {"name": "Betriebsart Freitag", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_sa": {"name": "Betriebsart Samstag", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "operation_mode_su": {"name": "Betriebsart Sonntag", "state": {"eco": "Eco", "comfort": "Comfort", "power": "Power", "individual": "Individuell"}},
+      "regeneration_mode": {"name": "Regenerationsmodus", "state": {"automatic": "Automatisch", "fixed": "Feste Zeiten"}},
+      "hardness_unit": {"name": "Härteeinheit", "state": {"dh": "°dH", "fh": "°fH", "e": "°e", "mol_m3": "mol/m³", "ppm": "ppm"}}
+    },
+    "number": {
+      "raw_water_hardness_setting": {"name": "Rohwasserhärte Einstellung"},
+      "soft_water_hardness_setting": {"name": "Weichwasserhärte Einstellung"}
+    },
+    "time": {
+      "regeneration_time_mo": {"name": "Regenerationszeit Montag {slot}"},
+      "regeneration_time_tu": {"name": "Regenerationszeit Dienstag {slot}"},
+      "regeneration_time_we": {"name": "Regenerationszeit Mittwoch {slot}"},
+      "regeneration_time_th": {"name": "Regenerationszeit Donnerstag {slot}"},
+      "regeneration_time_fr": {"name": "Regenerationszeit Freitag {slot}"},
+      "regeneration_time_sa": {"name": "Regenerationszeit Samstag {slot}"},
+      "regeneration_time_su": {"name": "Regenerationszeit Sonntag {slot}"}
+    },
+    "switch": {
+      "daylight_saving_time": {"name": "Automatische Sommerzeit"},
+      "buzzer": {"name": "Signalton bei Störung"},
+      "push_notifications": {"name": "Push-Benachrichtigungen"},
+      "email_notifications": {"name": "E-Mail-Benachrichtigungen"}
+    },
+    "button": {"regenerate": {"name": "Regeneration starten"}}
+  }
+}
