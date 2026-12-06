@@ -1,7 +1,8 @@
 """Fixtures for client tests. They run real aiohttp servers on 127.0.0.1, so sockets are allowed here."""
-import pytest
+
 from aiohttp import ClientSession, CookieJar
 from aiohttp.test_utils import TestServer
+import pytest
 
 from custom_components.gruenbeck_softliq.client.const import Endpoints
 from tests.fake_cloud import FakeState, make_app
@@ -35,5 +36,7 @@ def endpoints(cloud) -> Endpoints:
 @pytest.fixture
 async def session():
     # unsafe=True: the fake runs on an IP address, which the default jar refuses cookies from.
-    async with ClientSession(cookie_jar=CookieJar(unsafe=True, quote_cookie=False)) as s:
+    async with ClientSession(
+        cookie_jar=CookieJar(unsafe=True, quote_cookie=False)
+    ) as s:
         yield s

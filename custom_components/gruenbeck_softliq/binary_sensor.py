@@ -1,7 +1,11 @@
 """Error state and connection diagnostics."""
+
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -13,13 +17,19 @@ from .entity import GruenbeckEntity
 PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GruenbeckConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([
-        ErrorSensor(coordinator, "has_error"),
-        CloudConnectionSensor(coordinator, "cloud_connection"),
-        LiveConnectionSensor(coordinator, "live_connection"),
-    ])
+    async_add_entities(
+        [
+            ErrorSensor(coordinator, "has_error"),
+            CloudConnectionSensor(coordinator, "cloud_connection"),
+            LiveConnectionSensor(coordinator, "live_connection"),
+        ]
+    )
 
 
 class ErrorSensor(GruenbeckEntity, BinarySensorEntity):

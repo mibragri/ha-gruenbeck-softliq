@@ -1,4 +1,5 @@
 """Timing rules of the integration. Pure functions, no Home Assistant imports."""
+
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -24,7 +25,9 @@ def live_active(realtime: dict[str, Any]) -> bool:
     """Water is flowing or a regeneration is running."""
     flow, step = realtime.get("mflow1"), realtime.get("mregstatus")
     flowing = isinstance(flow, (int, float)) and not isinstance(flow, bool) and flow > 0
-    regenerating = isinstance(step, (int, float)) and not isinstance(step, bool) and step != 0
+    regenerating = (
+        isinstance(step, (int, float)) and not isinstance(step, bool) and step != 0
+    )
     return flowing or regenerating
 
 

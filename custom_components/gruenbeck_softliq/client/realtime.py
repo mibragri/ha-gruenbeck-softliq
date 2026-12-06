@@ -2,8 +2,9 @@
 
 No connection is held between sessions; the caller decides when the next one runs.
 """
-from collections.abc import Callable
+
 import asyncio
+from collections.abc import Callable
 import contextlib
 import json
 import logging
@@ -13,14 +14,30 @@ from typing import Any
 import aiohttp
 
 from .api import Api
-from .const import HUB, LIVE_TARGETS, PRODUCTION, RECORD_SEPARATOR, USER_AGENT_APP, USER_AGENT_WS, WS_HANDSHAKE, WS_TYPE_CLOSE, WS_TYPE_INVOCATION, Endpoints
+from .const import (
+    HUB,
+    LIVE_TARGETS,
+    PRODUCTION,
+    RECORD_SEPARATOR,
+    USER_AGENT_APP,
+    USER_AGENT_WS,
+    WS_HANDSHAKE,
+    WS_TYPE_CLOSE,
+    WS_TYPE_INVOCATION,
+    Endpoints,
+)
 from .errors import CloudConnectionError, CloudResponseError, LiveNoDataError
 from .transport import Transport
 
 _LOGGER = logging.getLogger(__name__)
 HANDSHAKE_TIMEOUT_S = 10.0
 CLOSE_TIMEOUT_S = 5.0
-WS_HEADERS = {"Origin": "null", "Pragma": "no-cache", "Cache-Control": "no-cache", "User-Agent": USER_AGENT_WS}
+WS_HEADERS = {
+    "Origin": "null",
+    "Pragma": "no-cache",
+    "Cache-Control": "no-cache",
+    "User-Agent": USER_AGENT_WS,
+}
 
 
 def _without_id(values: dict[str, Any]) -> dict[str, Any]:
@@ -68,7 +85,9 @@ class LiveSession:
         self._clock = clock
         self._margin = margin
 
-    async def collect(self, device_id: str, serial: str, duration: float) -> dict[str, Any]:
+    async def collect(
+        self, device_id: str, serial: str, duration: float
+    ) -> dict[str, Any]:
         """Values pushed for this device during one session of about duration seconds, bounded by duration + margin."""
         budget_end = asyncio.get_running_loop().time() + duration + self._margin
         try:
@@ -76,9 +95,13 @@ class LiveSession:
                 return await self._collect(device_id, serial, duration, budget_end)
         except TimeoutError:
             # Every inner wait has its own handling, so a TimeoutError here is the budget running out.
-            raise CloudConnectionError("live session exceeded its time budget") from None
+            raise CloudConnectionError(
+                "live session exceeded its time budget"
+            ) from None
 
-    async def _collect(self, device_id: str, serial: str, duration: float, budget_end: float) -> dict[str, Any]:
+    async def _collect(
+        self, device_id: str, serial: str, duration: float, budget_end: float
+    ) -> dict[str, Any]:
         ws_token = await self._api.negotiate()
         answer = await self._transport.request(
             "POST",
@@ -93,16 +116,24 @@ class LiveSession:
         )
         body = answer.json()
         if not isinstance(body, dict) or not body.get("connectionId"):
-            raise CloudResponseError(answer.status, "live negotiate answer without connectionId")
+            raise CloudResponseError(
+                answer.status, "live negotiate answer without connectionId"
+            )
         try:
             ws = await self._session.ws_connect(
                 f"{self._endpoints.signalr_ws}/client/",
-                params={"hub": HUB, "id": str(body["connectionId"]), "access_token": ws_token},
+                params={
+                    "hub": HUB,
+                    "id": str(body["connectionId"]),
+                    "access_token": ws_token,
+                },
                 headers=WS_HEADERS,  # no heartbeat: sessions last seconds; aiohttp re-arms its timer after close
             )
         except (aiohttp.ClientError, TimeoutError) as err:
             # from None: aiohttp's own error text can carry the URL with the access token
-            raise CloudConnectionError(f"live connection failed: {type(err).__name__}") from None
+            raise CloudConnectionError(
+                f"live connection failed: {type(err).__name__}"
+            ) from None
 
         values: dict[str, Any] = {}
         entered = False
@@ -121,7 +152,9 @@ class LiveSession:
                 except TimeoutError:
                     break
                 if message.type != aiohttp.WSMsgType.TEXT:
-                    _LOGGER.debug("Live channel ended with message type %s", message.type)
+                    _LOGGER.debug(
+                        "Live channel ended with message type %s", message.type
+                    )
                     break
                 found, closed = parse_frames(message.data, serial)
                 values.update(found)
@@ -131,7 +164,9 @@ class LiveSession:
                     try:
                         await self._api.realtime_leave(device_id)
                     except Exception as err:  # noqa: BLE001 - must not replace a cancellation or the real error
-                        _LOGGER.debug("Leaving the live session failed: %s", type(err).__name__)
+                        _LOGGER.debug(
+                            "Leaving the live session failed: %s", type(err).__name__
+                        )
             finally:
                 with contextlib.suppress(TimeoutError):
                     async with asyncio.timeout(CLOSE_TIMEOUT_S):
@@ -142,9 +177,14 @@ class LiveSession:
 
     @staticmethod
     def _remaining(budget_end: float) -> float:
-        return max(0.0, min(HANDSHAKE_TIMEOUT_S, budget_end - asyncio.get_running_loop().time()))
+        return max(
+            0.0,
+            min(HANDSHAKE_TIMEOUT_S, budget_end - asyncio.get_running_loop().time()),
+        )
 
-    async def _await_handshake(self, ws: aiohttp.ClientWebSocketResponse, timeout: float) -> str:
+    async def _await_handshake(
+        self, ws: aiohttp.ClientWebSocketResponse, timeout: float
+    ) -> str:
         """Wait for the handshake answer; return any frames that came in the same message."""
         try:
             message = await ws.receive(timeout=timeout)

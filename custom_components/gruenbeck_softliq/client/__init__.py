@@ -1,4 +1,5 @@
 """Grünbeck cloud client. Imports nothing from Home Assistant, so it can become a separate library unchanged."""
+
 from collections.abc import Callable
 from typing import Any
 
@@ -24,9 +25,24 @@ from .redact import REDACTED, redact
 from .transport import Transport
 
 __all__ = [
-    "PRODUCTION", "REDACTED", "AuthError", "CloudConnectionError", "CloudResponseError", "DailyUsage",
-    "DeviceError", "Endpoints", "GruenbeckClient", "GruenbeckError", "LiveNoDataError", "LiveStartError",
-    "LoginPageChangedError", "RateLimitedError", "SoftenerDevice", "TokenSet", "WriteError", "redact",
+    "PRODUCTION",
+    "REDACTED",
+    "AuthError",
+    "CloudConnectionError",
+    "CloudResponseError",
+    "DailyUsage",
+    "DeviceError",
+    "Endpoints",
+    "GruenbeckClient",
+    "GruenbeckError",
+    "LiveNoDataError",
+    "LiveStartError",
+    "LoginPageChangedError",
+    "RateLimitedError",
+    "SoftenerDevice",
+    "TokenSet",
+    "WriteError",
+    "redact",
 ]
 
 
@@ -45,7 +61,14 @@ class GruenbeckClient:
         min_gap: float = MIN_REQUEST_GAP_S,
     ) -> None:
         transport = Transport(session, min_gap=min_gap)
-        auth = Auth(transport, username, password, endpoints=endpoints, tokens=tokens, on_tokens=on_tokens)
+        auth = Auth(
+            transport,
+            username,
+            password,
+            endpoints=endpoints,
+            tokens=tokens,
+            on_tokens=on_tokens,
+        )
         self._api = Api(transport, auth, endpoints)
         self._live = LiveSession(session, transport, self._api, endpoints)
 
@@ -64,13 +87,17 @@ class GruenbeckClient:
     async def water_history(self, device_id: str) -> list[DailyUsage]:
         return await self._api.water_history(device_id)
 
-    async def set_parameters(self, device_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    async def set_parameters(
+        self, device_id: str, changes: dict[str, Any]
+    ) -> dict[str, Any]:
         return await self._api.set_parameters(device_id, changes)
 
     async def regenerate(self, device_id: str) -> None:
         await self._api.regenerate(device_id)
 
-    async def live(self, device_id: str, serial: str, duration: float) -> dict[str, Any]:
+    async def live(
+        self, device_id: str, serial: str, duration: float
+    ) -> dict[str, Any]:
         return await self._live.collect(device_id, serial, duration)
 
     def recent_responses(self) -> list[dict[str, Any]]:

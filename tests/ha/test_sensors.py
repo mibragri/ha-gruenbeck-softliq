@@ -1,4 +1,5 @@
 """Sensor and binary sensor states from the fixtures."""
+
 from dataclasses import replace
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -11,7 +12,9 @@ from homeassistant.helpers import entity_registry as er
 
 
 def state_of(hass, platform, key):
-    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"dev-0001_{key}")
+    entity_id = er.async_get(hass).async_get_entity_id(
+        platform, DOMAIN, f"dev-0001_{key}"
+    )
     assert entity_id, f"{platform}.{key} not registered"
     return hass.states.get(entity_id)
 
@@ -35,7 +38,10 @@ async def test_live_sensors_wait_for_live_data(hass, freezer, setup_integration)
 
 
 async def test_rest_sensors(hass, setup_integration):
-    assert state_of(hass, "sensor", "next_regeneration").state == "2030-01-02T02:04:00+00:00"
+    assert (
+        state_of(hass, "sensor", "next_regeneration").state
+        == "2030-01-02T02:04:00+00:00"
+    )
     assert state_of(hass, "sensor", "last_service").state == "2029-06-01"
     raw = state_of(hass, "sensor", "raw_water_hardness")
     assert raw.state == "20.0" and raw.attributes["unit_of_measurement"] == "°dH"
@@ -51,8 +57,13 @@ async def test_error_sensor(hass, setup_integration):
     assert problem.attributes["errors"] == []
 
 
-async def test_live_and_cloud_failures_are_told_apart(hass, freezer, setup_integration, client):
-    from custom_components.gruenbeck_softliq.client import CloudConnectionError, CloudResponseError
+async def test_live_and_cloud_failures_are_told_apart(
+    hass, freezer, setup_integration, client
+):
+    from custom_components.gruenbeck_softliq.client import (
+        CloudConnectionError,
+        CloudResponseError,
+    )
 
     await go_live(hass, freezer)
     assert state_of(hass, "sensor", "salt_range").state == "60"
@@ -71,12 +82,17 @@ async def test_live_and_cloud_failures_are_told_apart(hass, freezer, setup_integ
     assert cloud.state == "off"
 
 
-async def test_unlisted_regeneration_step_is_other(hass, freezer, setup_integration, client):
+async def test_unlisted_regeneration_step_is_other(
+    hass, freezer, setup_integration, client
+):
     client.realtime["mregstatus"] = 99
     await go_live(hass, freezer)
     step = state_of(hass, "sensor", "regeneration_step")
     assert step.state == "other"
-    assert "other" in step.attributes["options"] and "unknown" not in step.attributes["options"]
+    assert (
+        "other" in step.attributes["options"]
+        and "unknown" not in step.attributes["options"]
+    )
 
 
 async def test_day_counts_are_durations(hass, freezer, setup_integration):
@@ -87,12 +103,21 @@ async def test_day_counts_are_durations(hass, freezer, setup_integration):
         assert state.attributes["unit_of_measurement"] == "d", key
 
 
-async def test_next_regeneration_without_offset_uses_home_assistant_time_zone(hass, entry, client):
+async def test_next_regeneration_without_offset_uses_home_assistant_time_zone(
+    hass, entry, client
+):
     await hass.config.async_set_time_zone("Europe/Berlin")
-    client.device_data = replace(client.device_data, next_regeneration=datetime(2030, 1, 2, 2, 4))
+    client.device_data = replace(
+        client.device_data, next_regeneration=datetime(2030, 1, 2, 2, 4)
+    )
     entry.add_to_hass(hass)
-    with patch("custom_components.gruenbeck_softliq._create_client", return_value=client):
+    with patch(
+        "custom_components.gruenbeck_softliq._create_client", return_value=client
+    ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-    assert state_of(hass, "sensor", "next_regeneration").state == "2030-01-02T01:04:00+00:00"
+    assert (
+        state_of(hass, "sensor", "next_regeneration").state
+        == "2030-01-02T01:04:00+00:00"
+    )
     assert await hass.config_entries.async_unload(entry.entry_id)

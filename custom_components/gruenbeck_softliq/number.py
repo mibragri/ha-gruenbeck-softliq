@@ -1,4 +1,5 @@
 """Raw and soft water hardness settings."""
+
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -12,13 +13,26 @@ from .entity import GruenbeckEntity
 # One write at a time: the cloud serializes requests anyway
 PARALLEL_UPDATES = 1
 
-NUMBERS = (("raw_water_hardness_setting", "prawhard"), ("soft_water_hardness_setting", "psetsoft"))
-FRACTIONAL_UNITS = frozenset({3, 4})  # °e and mol/m³ need a decimal place; °dH, °fH and ppm are whole numbers
+NUMBERS = (
+    ("raw_water_hardness_setting", "prawhard"),
+    ("soft_water_hardness_setting", "psetsoft"),
+)
+FRACTIONAL_UNITS = frozenset(
+    {3, 4}
+)  # °e and mol/m³ need a decimal place; °dH, °fH and ppm are whole numbers
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GruenbeckConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(HardnessNumber(coordinator, key, param) for key, param in NUMBERS if param in coordinator.data.parameters)
+    async_add_entities(
+        HardnessNumber(coordinator, key, param)
+        for key, param in NUMBERS
+        if param in coordinator.data.parameters
+    )
 
 
 class HardnessNumber(GruenbeckEntity, NumberEntity):
@@ -50,4 +64,6 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
         return HARDNESS_UNITS.get(self.coordinator.data.parameters.get("phunit") or 1)
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.coordinator.async_write({self._param: round(value, 1) if self._fractional else round(value)})
+        await self.coordinator.async_write(
+            {self._param: round(value, 1) if self._fractional else round(value)}
+        )

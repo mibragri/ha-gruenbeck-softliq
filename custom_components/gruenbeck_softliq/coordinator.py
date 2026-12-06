@@ -1,4 +1,5 @@
 """Polling, live sessions and writes for one softener."""
+
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -24,7 +25,13 @@ from .client import (
     SoftenerDevice,
     WriteError,
 )
-from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR, ISSUE_LIVE_FAULT, live_fault_issue_id
+from .const import (
+    CONF_DEVICE_ID,
+    DOMAIN,
+    EVENT_ERROR,
+    ISSUE_LIVE_FAULT,
+    live_fault_issue_id,
+)
 from .schedule import (
     LIVE_ACTIVE_DELAY_S,
     LIVE_DURATION_S,
@@ -58,8 +65,16 @@ class SoftenerData:
 class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
     config_entry: ConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: GruenbeckClient) -> None:
-        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(seconds=REST_INTERVAL_S))
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: GruenbeckClient
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=timedelta(seconds=REST_INTERVAL_S),
+        )
         self.client = client
         self.device_id: str = entry.data[CONF_DEVICE_ID]
         self._failures = 0
@@ -81,11 +96,17 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             parameters = await self.client.parameters(self.device_id)
             salt, water = await self._fetch_history()
         except AuthError as err:
-            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed") from err
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="auth_failed"
+            ) from err
         except LoginPageChangedError as err:
             # Also a lockout or captcha page: retrying would re-send the password, so ask the user (R13).
-            _LOGGER.info("Grünbeck sign-in did not go as expected: %s", self._mask(str(err)))
-            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_blocked") from err
+            _LOGGER.info(
+                "Grünbeck sign-in did not go as expected: %s", self._mask(str(err))
+            )
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="login_blocked"
+            ) from err
         except GruenbeckError as err:
             self._repair_since = None
             self._set_backoff(failed=True)
@@ -105,7 +126,12 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         if current is not None:
             self._update_versions(current.device, device)
         if current is None:
-            return SoftenerData(device=device, parameters=parameters, salt_history=salt or (), water_history=water or ())
+            return SoftenerData(
+                device=device,
+                parameters=parameters,
+                salt_history=salt or (),
+                water_history=water or (),
+            )
         return replace(
             current,
             device=device,
@@ -121,22 +147,31 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             return
         registry = dr.async_get(self.hass)
         # The entry's only device is this softener. Not async_get_device: deprecated (an error in HA 2026.10 tests).
-        for entry in dr.async_entries_for_config_entry(registry, self.config_entry.entry_id):
-            registry.async_update_device(entry.id, sw_version=versions[0], hw_version=versions[1])
+        for entry in dr.async_entries_for_config_entry(
+            registry, self.config_entry.entry_id
+        ):
+            registry.async_update_device(
+                entry.id, sw_version=versions[0], hw_version=versions[1]
+            )
 
-    async def _fetch_history(self) -> tuple[tuple[DailyUsage, ...] | None, tuple[DailyUsage, ...] | None]:
+    async def _fetch_history(
+        self,
+    ) -> tuple[tuple[DailyUsage, ...] | None, tuple[DailyUsage, ...] | None]:
         """Hourly history; a failure keeps the previous values and is retried an hour later."""
         if not history_due(self._history_fetched, time.monotonic()):
             return None, None
         try:
             salt = tuple(await self.client.salt_history(self.device_id))
             water = tuple(await self.client.water_history(self.device_id))
-        except (AuthError, LoginPageChangedError):
+        except AuthError, LoginPageChangedError:
             raise
         except GruenbeckError as err:
             self._history_fetched = time.monotonic()
             if not self._history_failing:
-                _LOGGER.info("Grünbeck history not available, keeping the previous values: %s", self._mask(str(err)))
+                _LOGGER.info(
+                    "Grünbeck history not available, keeping the previous values: %s",
+                    self._mask(str(err)),
+                )
             self._history_failing = True
             return None, None
         self._history_fetched = time.monotonic()
@@ -156,14 +191,17 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 continue
             self._seen_errors.add(key)
             if self._errors_primed:
-                self.hass.bus.async_fire(EVENT_ERROR, {
-                    "entry_id": self.config_entry.entry_id,
-                    "code": error.code,
-                    "message": error.message,
-                    "description": error.description,
-                    "type": error.type,
-                    "date": error.date.isoformat() if error.date else None,
-                })
+                self.hass.bus.async_fire(
+                    EVENT_ERROR,
+                    {
+                        "entry_id": self.config_entry.entry_id,
+                        "code": error.code,
+                        "message": error.message,
+                        "description": error.description,
+                        "type": error.type,
+                        "date": error.date.isoformat() if error.date else None,
+                    },
+                )
         self._errors_primed = True
 
     def _mask(self, text: str) -> str:
@@ -195,7 +233,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @callback
     def _live_due(self, _now: datetime) -> None:
-        self._live_unsub = None  # shutdown cancels this timer, so it never fires after shutdown
+        self._live_unsub = (
+            None  # shutdown cancels this timer, so it never fires after shutdown
+        )
         if self._live_task is not None and not self._live_task.done():
             self._live_again = True  # a session is running; follow up when it ends
             return
@@ -207,11 +247,15 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         # Live starts only after the first refresh succeeded, so self.data is set.
         values: dict[str, Any] = {}
         try:
-            values = await self.client.live(self.device_id, self.data.device.serial, LIVE_DURATION_S)
-        except Exception as err:  # noqa: BLE001 - keep the loop alive, fail loudly
+            values = await self.client.live(
+                self.device_id, self.data.device.serial, LIVE_DURATION_S
+            )
+        except Exception as err:
             if self._shutdown:
                 return  # unloading: the detached session may raise instead of the cancellation
-            if isinstance(err, (AuthError, LoginPageChangedError)):  # no automatic password retries (R13)
+            if isinstance(
+                err, (AuthError, LoginPageChangedError)
+            ):  # no automatic password retries (R13)
                 self._publish(replace(self.data, live_ok=False))
                 self.config_entry.async_start_reauth(self.hass)
                 self._cancel_live()  # stop, also a request that came in meanwhile
@@ -219,12 +263,20 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 self._live_stopped_for_sign_in = True
                 return
             if isinstance(err, GruenbeckError):
-                self._live_failed(str(err), firmware_hang=isinstance(err, LiveStartError) and self.last_update_success)
+                self._live_failed(
+                    str(err),
+                    firmware_hang=isinstance(err, LiveStartError)
+                    and self.last_update_success,
+                )
             else:
-                if self.data.live_fault_since is None:  # traceback once per fault, then only a short line
+                if (
+                    self.data.live_fault_since is None
+                ):  # traceback once per fault, then only a short line
                     _LOGGER.exception("Unexpected error in live session")
                 else:
-                    _LOGGER.debug("Unexpected error in live session: %s", type(err).__name__)
+                    _LOGGER.debug(
+                        "Unexpected error in live session: %s", type(err).__name__
+                    )
                 self._live_failed(f"unexpected {type(err).__name__}")
         else:
             # Shutdown cancels this task, so a result never arrives after it.
@@ -247,13 +299,15 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
     def _live_succeeded(self, values: dict[str, Any]) -> None:
         if not self.data.live_ok and self.data.live_fault_since is not None:
             _LOGGER.info("Live connection works again")
-        self._publish(replace(
-            self.data,
-            realtime={**self.data.realtime, **values},
-            live_ok=True,
-            last_live=dt_util.utcnow(),
-            live_fault_since=None,
-        ))
+        self._publish(
+            replace(
+                self.data,
+                realtime={**self.data.realtime, **values},
+                live_ok=True,
+                last_live=dt_util.utcnow(),
+                live_fault_since=None,
+            )
+        )
         self._repair_since = None
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
@@ -283,10 +337,14 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             confirmed = await self.client.set_parameters(self.device_id, changes)
         except (AuthError, LoginPageChangedError) as err:
             self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="sign_in_required") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="sign_in_required"
+            ) from err
         except WriteError as err:
             # The client cannot tell a refused value from an unconfirmed one, so no ServiceValidationError.
-            await self.async_request_refresh()  # the device may have changed anyway: show what it really has
+            await (
+                self.async_request_refresh()
+            )  # the device may have changed anyway: show what it really has
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="write_not_confirmed",
@@ -295,7 +353,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         except GruenbeckError as err:
             await self.async_request_refresh()
             raise self._cloud_error(err) from err
-        self._publish(replace(self.data, parameters={**self.data.parameters, **confirmed}))
+        self._publish(
+            replace(self.data, parameters={**self.data.parameters, **confirmed})
+        )
         await self.async_request_refresh()
 
     async def async_regenerate(self) -> None:
@@ -303,7 +363,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             await self.client.regenerate(self.device_id)
         except (AuthError, LoginPageChangedError) as err:
             self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="sign_in_required") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="sign_in_required"
+            ) from err
         except GruenbeckError as err:
             raise self._cloud_error(err) from err
         self.request_live_soon()

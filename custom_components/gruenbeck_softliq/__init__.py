@@ -1,4 +1,5 @@
 """Grünbeck softliQ (unofficial) integration."""
+
 import aiohttp
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -31,7 +32,9 @@ def create_session(hass: HomeAssistant, *, auto_cleanup: bool) -> aiohttp.Client
     auto_cleanup HA detaches it on unload; without, the caller must call detach().
     """
     return async_create_clientsession(
-        hass, auto_cleanup=auto_cleanup, cookie_jar=aiohttp.CookieJar(quote_cookie=False)
+        hass,
+        auto_cleanup=auto_cleanup,
+        cookie_jar=aiohttp.CookieJar(quote_cookie=False),
     )
 
 
@@ -42,11 +45,19 @@ def _create_client(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> Gruenbec
     def save_tokens(tokens: TokenSet) -> None:
         # Once this client is being unloaded, or reauth/reconfigure stored other credentials, its tokens
         # are stale: writing them would overwrite the tokens the flow stored for the new sign-in.
-        if entry.state not in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.LOADED):
+        if entry.state not in (
+            ConfigEntryState.SETUP_IN_PROGRESS,
+            ConfigEntryState.LOADED,
+        ):
             return
-        if entry.data.get(CONF_USERNAME) != username or entry.data.get(CONF_PASSWORD) != password:
+        if (
+            entry.data.get(CONF_USERNAME) != username
+            or entry.data.get(CONF_PASSWORD) != password
+        ):
             return
-        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKENS: tokens.as_dict()})
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_TOKENS: tokens.as_dict()}
+        )
 
     return GruenbeckClient(
         session,

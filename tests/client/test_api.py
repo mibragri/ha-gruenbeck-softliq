@@ -1,11 +1,16 @@
 """REST calls against the fake cloud."""
+
 import json
 
 import pytest
 
 from custom_components.gruenbeck_softliq.client.api import Api, _body, same_value
 from custom_components.gruenbeck_softliq.client.auth import Auth
-from custom_components.gruenbeck_softliq.client.errors import CloudResponseError, LiveStartError, WriteError
+from custom_components.gruenbeck_softliq.client.errors import (
+    CloudResponseError,
+    LiveStartError,
+    WriteError,
+)
 from custom_components.gruenbeck_softliq.client.transport import Transport
 from tests.fake_cloud import TENANT
 
@@ -21,7 +26,11 @@ def api(session, endpoints, state, sleeps):
         sleeps.append(seconds)
 
     transport = Transport(session, min_gap=0, sleep=fake_sleep)
-    return Api(transport, Auth(transport, state.username, state.password, endpoints=endpoints), endpoints)
+    return Api(
+        transport,
+        Auth(transport, state.username, state.password, endpoints=endpoints),
+        endpoints,
+    )
 
 
 async def test_devices(api):
@@ -121,7 +130,10 @@ async def test_error_for_device_id_with_slash_hides_the_whole_id(api, state):
 
 @pytest.mark.parametrize(
     ("sent", "echo"),
-    [({"pregmo1": "02:00"}, {"pregmo1": "2:00"}), ({"prawhard": 22}, {"prawhard": 22.0})],
+    [
+        ({"pregmo1": "02:00"}, {"pregmo1": "2:00"}),
+        ({"prawhard": 22}, {"prawhard": 22.0}),
+    ],
 )
 async def test_set_parameters_accepts_equivalent_echo(api, state, sent, echo):
     state.patch_echo = echo
@@ -130,8 +142,12 @@ async def test_set_parameters_accepts_equivalent_echo(api, state, sent, echo):
 
 @pytest.mark.parametrize(
     ("sent", "echo"),
-    [({"pallowpushnotification": False}, {"pallowpushnotification": 0}), ({"prawhard": 1}, {"prawhard": True}),
-     ({"pregmo1": "02:00"}, {"pregmo1": "02:30"}), ({"pregmo1": "--:--"}, {"pregmo1": "00:00"})],
+    [
+        ({"pallowpushnotification": False}, {"pallowpushnotification": 0}),
+        ({"prawhard": 1}, {"prawhard": True}),
+        ({"pregmo1": "02:00"}, {"pregmo1": "02:30"}),
+        ({"pregmo1": "--:--"}, {"pregmo1": "00:00"}),
+    ],
 )
 async def test_set_parameters_rejects_different_echo(api, state, sent, echo):
     state.patch_echo = echo
@@ -142,10 +158,30 @@ async def test_set_parameters_rejects_different_echo(api, state, sent, echo):
 @pytest.mark.parametrize(
     ("call", "path", "body", "message"),
     [
-        (lambda api: api.devices(), "/api/devices", '{"items": []}', "device list is not a list"),
-        (lambda api: api.parameters("dev-0001"), "/api/devices/dev-0001/parameters", "[]", "parameters are not an object"),
-        (lambda api: api.device("dev-0001"), "/api/devices/dev-0001/", '{"id": "dev-0002", "serialNumber": "SN2"}', "different device"),
-        (lambda api: api.negotiate(), "/api/realtime/negotiate", '{"url": "x"}', "without accessToken"),
+        (
+            lambda api: api.devices(),
+            "/api/devices",
+            '{"items": []}',
+            "device list is not a list",
+        ),
+        (
+            lambda api: api.parameters("dev-0001"),
+            "/api/devices/dev-0001/parameters",
+            "[]",
+            "parameters are not an object",
+        ),
+        (
+            lambda api: api.device("dev-0001"),
+            "/api/devices/dev-0001/",
+            '{"id": "dev-0002", "serialNumber": "SN2"}',
+            "different device",
+        ),
+        (
+            lambda api: api.negotiate(),
+            "/api/realtime/negotiate",
+            '{"url": "x"}',
+            "without accessToken",
+        ),
     ],
 )
 async def test_unexpected_answer_shapes(api, state, call, path, body, message):

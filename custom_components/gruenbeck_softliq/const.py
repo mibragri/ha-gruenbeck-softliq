@@ -1,4 +1,5 @@
 """Constants of the Home Assistant side."""
+
 from typing import Final
 
 DOMAIN: Final = "gruenbeck_softliq"
@@ -19,7 +20,12 @@ REGENERATION_MODES: Final = {0: "automatic", 1: "fixed"}
 HARDNESS_UNITS: Final = {1: "°dH", 2: "°fH", 3: "°e", 4: "mol/m³", 5: "ppm"}
 HARDNESS_UNIT_OPTIONS: Final = {1: "dh", 2: "fh", 3: "e", 4: "mol_m3", 5: "ppm"}
 REGENERATION_STEPS: Final = {
-    0: "inactive", 10: "fill_salt_tank", 20: "salting", 30: "displacement",
-    40: "backwashing", 50: "backwashing", 60: "washing_out",
+    0: "inactive",
+    10: "fill_salt_tank",
+    20: "salting",
+    30: "displacement",
+    40: "backwashing",
+    50: "backwashing",
+    60: "washing_out",
 }
 WEEKDAYS: Final = ("mo", "tu", "we", "th", "fr", "sa", "su")

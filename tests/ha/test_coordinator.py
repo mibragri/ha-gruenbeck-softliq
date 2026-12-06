@@ -1,13 +1,19 @@
 """REST polling: data, hourly history, backoff, auth failure, error events."""
-from dataclasses import replace
-import logging
-from datetime import UTC, datetime, timedelta
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+import logging
 from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_capture_events
 
-from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError, DeviceError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.client import (
+    AuthError,
+    CloudConnectionError,
+    CloudResponseError,
+    DeviceError,
+    LoginPageChangedError,
+)
 from custom_components.gruenbeck_softliq.const import DOMAIN, EVENT_ERROR
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -51,7 +57,10 @@ async def test_login_page_changed_needs_reauth(hass, setup_integration, client):
     assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
     assert coordinator.last_exception.translation_domain == DOMAIN
     assert coordinator.last_exception.translation_key == "login_blocked"
-    assert any(flow["context"]["source"] == "reauth" for flow in hass.config_entries.flow.async_progress())
+    assert any(
+        flow["context"]["source"] == "reauth"
+        for flow in hass.config_entries.flow.async_progress()
+    )
 
 
 async def test_auth_error_needs_reauth(hass, setup_integration, client):
@@ -74,7 +83,14 @@ async def test_cloud_error_is_translated(hass, setup_integration, client):
 
 async def test_new_error_fires_event(hass, setup_integration, client):
     events = async_capture_events(hass, EVENT_ERROR)
-    new = DeviceError(code=7, message="Salt low", description="Refill", type="warning", resolved=False, date=datetime(2030, 1, 1, tzinfo=UTC))
+    new = DeviceError(
+        code=7,
+        message="Salt low",
+        description="Refill",
+        type="warning",
+        resolved=False,
+        date=datetime(2030, 1, 1, tzinfo=UTC),
+    )
     client.device_data = replace(client.device_data, errors=(new,), has_error=True)
     coordinator = setup_integration.runtime_data
     await coordinator.async_refresh()
@@ -84,31 +100,47 @@ async def test_new_error_fires_event(hass, setup_integration, client):
     assert events[0].data["code"] == 7 and events[0].data["message"] == "Salt low"
 
 
-async def test_history_error_keeps_device_available(hass, setup_integration, client, caplog):
+async def test_history_error_keeps_device_available(
+    hass, setup_integration, client, caplog
+):
     caplog.set_level(logging.DEBUG, logger="custom_components.gruenbeck_softliq")
     coordinator = setup_integration.runtime_data
     before = coordinator.data.salt_history
-    client.history_error = CloudResponseError(404, "GET /api/devices/<device>/measurements/salt returned 404")
+    client.history_error = CloudResponseError(
+        404, "GET /api/devices/<device>/measurements/salt returned 404"
+    )
     for _ in range(2):  # two hourly attempts, one warning
         coordinator._history_fetched = None
         await coordinator.async_refresh()
         assert coordinator.last_update_success
         assert coordinator.data.salt_history == before
-    assert [r.levelno for r in caplog.records if "history" in r.getMessage()] == [logging.INFO]
-    salt_last_day = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "dev-0001_salt_last_day")
+    assert [r.levelno for r in caplog.records if "history" in r.getMessage()] == [
+        logging.INFO
+    ]
+    salt_last_day = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, "dev-0001_salt_last_day"
+    )
     assert hass.states.get(salt_last_day).state == "125.0"
     client.history_error = None
     coordinator._history_fetched = None
     await coordinator.async_refresh()
     assert client.calls.count("water_history") == 2
-    assert any(r.levelno == logging.INFO and r.getMessage() == "Grünbeck history available again" for r in caplog.records)
+    assert any(
+        r.levelno == logging.INFO
+        and r.getMessage() == "Grünbeck history available again"
+        for r in caplog.records
+    )
 
 
-async def test_new_firmware_version_reaches_the_device_registry(hass, setup_integration, client):
+async def test_new_firmware_version_reaches_the_device_registry(
+    hass, setup_integration, client
+):
     registry = dr.async_get(hass)
     [device] = dr.async_entries_for_config_entry(registry, setup_integration.entry_id)
     assert device.sw_version == client.device_data.software_version
-    client.device_data = replace(client.device_data, software_version="99.1", hardware_version="hw-9")
+    client.device_data = replace(
+        client.device_data, software_version="99.1", hardware_version="hw-9"
+    )
     await setup_integration.runtime_data.async_refresh()
     device = registry.async_get(device.id)
     assert (device.sw_version, device.hw_version) == ("99.1", "hw-9")
@@ -125,10 +157,19 @@ async def test_history_sign_in_failure_needs_reauth(hass, setup_integration, cli
 async def test_errors_present_at_setup_fire_no_event(hass, entry, client):
     """Only errors that appear after setup are news; the ones already there are not fired again."""
     events = async_capture_events(hass, EVENT_ERROR)
-    old = DeviceError(code=5, message="Old", description="", type="warning", resolved=False, date=datetime(2029, 1, 1, tzinfo=UTC))
+    old = DeviceError(
+        code=5,
+        message="Old",
+        description="",
+        type="warning",
+        resolved=False,
+        date=datetime(2029, 1, 1, tzinfo=UTC),
+    )
     client.device_data = replace(client.device_data, errors=(old,), has_error=True)
     entry.add_to_hass(hass)
-    with patch("custom_components.gruenbeck_softliq._create_client", return_value=client):
+    with patch(
+        "custom_components.gruenbeck_softliq._create_client", return_value=client
+    ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     await entry.runtime_data.async_refresh()

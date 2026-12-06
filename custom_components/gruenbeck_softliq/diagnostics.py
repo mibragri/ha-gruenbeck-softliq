@@ -1,4 +1,5 @@
 """Diagnostics download. Everything personal or secret is redacted."""
+
 from dataclasses import asdict
 from datetime import date, datetime, time
 from typing import Any
@@ -25,7 +26,9 @@ def _plain(value: Any) -> Any:
     return value
 
 
-async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> dict[str, Any]:
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: GruenbeckConfigEntry
+) -> dict[str, Any]:
     coordinator = entry.runtime_data
     data = coordinator.data
     tokens = entry.data.get(CONF_TOKENS) or {}
@@ -48,6 +51,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Gruenbe
             "last_live": _plain(data.last_live),
             "fault_since": _plain(data.live_fault_since),
         },
-        "history_days": {"salt": len(data.salt_history), "water": len(data.water_history)},
-        "recent_responses": redact(_plain(coordinator.client.recent_responses()), secrets),
+        "history_days": {
+            "salt": len(data.salt_history),
+            "water": len(data.water_history),
+        },
+        "recent_responses": redact(
+            _plain(coordinator.client.recent_responses()), secrets
+        ),
     }

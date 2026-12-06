@@ -1,4 +1,5 @@
 """Regeneration times per weekday (three slots each), for the fixed-times mode."""
+
 from datetime import time
 
 from homeassistant.components.time import TimeEntity
@@ -16,7 +17,11 @@ from .entity import GruenbeckEntity
 PARALLEL_UPDATES = 1
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GruenbeckConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     coordinator = entry.runtime_data
     async_add_entities(
         RegenerationTime(coordinator, day, slot)

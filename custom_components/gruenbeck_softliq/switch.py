@@ -1,4 +1,5 @@
 """Daylight saving time, buzzer, push and email notifications."""
+
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -21,9 +22,17 @@ SWITCHES = (
 )
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GruenbeckConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(ParameterSwitch(coordinator, key, param) for key, param in SWITCHES if param in coordinator.data.parameters)
+    async_add_entities(
+        ParameterSwitch(coordinator, key, param)
+        for key, param in SWITCHES
+        if param in coordinator.data.parameters
+    )
 
 
 class ParameterSwitch(GruenbeckEntity, SwitchEntity):

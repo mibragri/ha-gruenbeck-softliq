@@ -1,4 +1,5 @@
 """One live session against the fake cloud."""
+
 import asyncio
 import json
 import time
@@ -8,8 +9,15 @@ import pytest
 
 from custom_components.gruenbeck_softliq.client.api import Api
 from custom_components.gruenbeck_softliq.client.auth import Auth
-from custom_components.gruenbeck_softliq.client.errors import CloudConnectionError, CloudResponseError, LiveNoDataError
-from custom_components.gruenbeck_softliq.client.realtime import LiveSession, parse_frames
+from custom_components.gruenbeck_softliq.client.errors import (
+    CloudConnectionError,
+    CloudResponseError,
+    LiveNoDataError,
+)
+from custom_components.gruenbeck_softliq.client.realtime import (
+    LiveSession,
+    parse_frames,
+)
 from custom_components.gruenbeck_softliq.client.transport import Transport
 
 RS = "\x1e"
@@ -22,10 +30,23 @@ def frame(payload):
 def test_parse_frames():
     text = (
         frame({"type": 6})
-        + frame({"type": 1, "target": "SendMessageToDevice", "arguments": [{"id": "S1", "mflow1": 0.4}]})
-        + frame({"type": 1, "target": "SendMessageToDevice", "arguments": [{"id": "OTHER", "mflow1": 9}]})
+        + frame(
+            {
+                "type": 1,
+                "target": "SendMessageToDevice",
+                "arguments": [{"id": "S1", "mflow1": 0.4}],
+            }
+        )
+        + frame(
+            {
+                "type": 1,
+                "target": "SendMessageToDevice",
+                "arguments": [{"id": "OTHER", "mflow1": 9}],
+            }
+        )
         + frame({"type": 1, "target": "Unknown", "arguments": [{"id": "S1", "x": 1}]})
-        + "not json" + RS
+        + "not json"
+        + RS
     )
     assert parse_frames(text, "S1") == ({"mflow1": 0.4}, False)
     assert parse_frames(frame({"type": 7}), "S1") == ({}, True)
@@ -34,7 +55,11 @@ def test_parse_frames():
 @pytest.fixture
 def live(session, endpoints, state):
     transport = Transport(session, min_gap=0)
-    api = Api(transport, Auth(transport, state.username, state.password, endpoints=endpoints), endpoints)
+    api = Api(
+        transport,
+        Auth(transport, state.username, state.password, endpoints=endpoints),
+        endpoints,
+    )
     return LiveSession(session, transport, api, endpoints)
 
 
@@ -69,7 +94,11 @@ async def test_rejected_socket_does_not_leak_token(live, state):
 
 async def test_silent_server_is_bounded_by_budget(session, endpoints, state):
     transport = Transport(session, min_gap=0)
-    api = Api(transport, Auth(transport, state.username, state.password, endpoints=endpoints), endpoints)
+    api = Api(
+        transport,
+        Auth(transport, state.username, state.password, endpoints=endpoints),
+        endpoints,
+    )
     short = LiveSession(session, transport, api, endpoints, margin=0.5)
     state.ws_silent = True
     started = time.monotonic()
@@ -133,7 +162,11 @@ async def test_negotiate_without_connection_id(live, state):
 async def test_values_and_close_in_the_handshake_message(live, state):
     """Frames that arrive with the handshake answer count; a close frame ends the session without waiting."""
     state.push_live = False
-    pushed = {"type": 1, "target": "SendMessageToDevice", "arguments": [{"id": "SN0000TEST", "msaltrange": 42}]}
+    pushed = {
+        "type": 1,
+        "target": "SendMessageToDevice",
+        "arguments": [{"id": "SN0000TEST", "msaltrange": 42}],
+    }
     state.handshake = "{}" + RS + frame(pushed) + frame({"type": 7})
     started = time.monotonic()
     assert await live.collect("dev-0001", "SN0000TEST", 5) == {"msaltrange": 42}
@@ -155,7 +188,9 @@ async def test_channel_closed_during_handshake(live, state):
 
 
 async def test_no_handshake_answer(live, state, monkeypatch):
-    monkeypatch.setattr("custom_components.gruenbeck_softliq.client.realtime.HANDSHAKE_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(
+        "custom_components.gruenbeck_softliq.client.realtime.HANDSHAKE_TIMEOUT_S", 0.2
+    )
     state.ws_silent = True
     with pytest.raises(CloudConnectionError, match="no answer to the live handshake"):
         await live.collect("dev-0001", "SN0000TEST", 5)
@@ -163,7 +198,10 @@ async def test_no_handshake_answer(live, state, monkeypatch):
 
 @pytest.mark.parametrize(
     ("handshake", "message"),
-    [("not json" + RS, "unreadable live handshake answer"), ('{"error":"Hub not found"}' + RS, "live handshake refused")],
+    [
+        ("not json" + RS, "unreadable live handshake answer"),
+        ('{"error":"Hub not found"}' + RS, "live handshake refused"),
+    ],
 )
 async def test_bad_handshake_answer(live, state, handshake, message):
     state.handshake = handshake

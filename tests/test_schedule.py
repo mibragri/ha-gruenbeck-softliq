@@ -1,4 +1,5 @@
 """Timing rules from the spec: 6 min REST, hourly history, live every 5 min, 15 min while faulty."""
+
 from datetime import UTC, datetime, timedelta
 
 from custom_components.gruenbeck_softliq import schedule as s

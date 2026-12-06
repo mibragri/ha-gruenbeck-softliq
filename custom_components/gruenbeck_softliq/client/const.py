@@ -1,10 +1,13 @@
 """Fixed values of the Grünbeck cloud protocol."""
+
 from dataclasses import dataclass
 
 CLIENT_ID = "5a83cc16-ffb1-42e9-9859-9fbf07f36df8"
 REDIRECT_URI = f"msal{CLIENT_ID}://auth"
 SCOPE = "https://gruenbeckb2c.onmicrosoft.com/iot/user_impersonation openid profile offline_access"
-AUTHORIZE_PATH = "/a50d35c1-202f-4da7-aa87-76e51a3098c6/b2c_1a_signinup/oauth2/v2.0/authorize"
+AUTHORIZE_PATH = (
+    "/a50d35c1-202f-4da7-aa87-76e51a3098c6/b2c_1a_signinup/oauth2/v2.0/authorize"
+)
 API_VERSION = "2024-05-02"
 USER_AGENT_APP = "Gruenbeck/354 CFNetwork/1209 Darwin/20.2.0"
 USER_AGENT_WS = (
@@ -35,7 +38,7 @@ class Endpoints:
         """WebSocket form of the SignalR base URL."""
         for http, ws in (("https://", "wss://"), ("http://", "ws://")):
             if self.signalr.startswith(http):
-                return ws + self.signalr[len(http):]
+                return ws + self.signalr[len(http) :]
         return self.signalr
 
 

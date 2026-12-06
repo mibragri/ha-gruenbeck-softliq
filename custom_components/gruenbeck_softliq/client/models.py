@@ -1,4 +1,5 @@
 """Typed views of cloud answers. Unknown fields are ignored; missing optional fields become None."""
+
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, tzinfo
 from typing import Any
@@ -59,7 +60,11 @@ def _utc_datetime(value: Any) -> datetime | None:
 
 
 def _num(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else None
+    )
 
 
 def _int(value: Any) -> int | None:
@@ -136,7 +141,11 @@ class SoftenerDevice:
 
     @classmethod
     def from_json(cls, data: Any) -> SoftenerDevice:
-        if not isinstance(data, dict) or not data.get("id") or not data.get("serialNumber"):
+        if (
+            not isinstance(data, dict)
+            or not data.get("id")
+            or not data.get("serialNumber")
+        ):
             raise CloudResponseError(200, "device without id or serial number")
         se = "softliq.se" in str(data.get("series", "")).lower()
 
@@ -149,7 +158,9 @@ class SoftenerDevice:
         return cls(
             id=str(data["id"]),
             serial=str(data["serialNumber"]),
-            name=str(data.get("name") or data.get("series") or "softliQ"),  # never the serial: it ends up in titles and logs
+            name=str(
+                data.get("name") or data.get("series") or "softliQ"
+            ),  # never the serial: it ends up in titles and logs
             series=str(data.get("series") or ""),
             has_error=bool(data.get("hasError")),
             next_regeneration=_local_datetime(pick("nextRegeneration", "regMo1"), tz),
@@ -161,5 +172,9 @@ class SoftenerDevice:
             software_version=_str(pick("softwareVersion", "swVersion")),
             hardware_version=_str(pick("hardwareVersion", "hwVersionCl")),
             mode=_int(pick("mode", "regMode")),
-            errors=tuple(DeviceError.from_json(e) for e in data.get("errors") or [] if isinstance(e, dict)),
+            errors=tuple(
+                DeviceError.from_json(e)
+                for e in data.get("errors") or []
+                if isinstance(e, dict)
+            ),
         )

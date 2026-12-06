@@ -4,6 +4,7 @@ Used in process by the client tests and standalone by the podman check:
     python fake_cloud.py --port 8099 --no-cookie-check
 All values come from tests/fixtures and are invented.
 """
+
 import argparse
 import base64
 from dataclasses import dataclass, field
@@ -16,7 +17,9 @@ from typing import Any
 from aiohttp import WSMsgType, web
 
 FIXTURES = Path(__file__).parent / "fixtures"
-AUTHORIZE_PATH = "/a50d35c1-202f-4da7-aa87-76e51a3098c6/b2c_1a_signinup/oauth2/v2.0/authorize"
+AUTHORIZE_PATH = (
+    "/a50d35c1-202f-4da7-aa87-76e51a3098c6/b2c_1a_signinup/oauth2/v2.0/authorize"
+)
 TENANT = "/tenant.example/B2C_1A_SignInUp"
 POLICY = "B2C_1A_SignInUp"
 CSRF = "csrf-fake"
@@ -43,7 +46,9 @@ class FakeState:
     rate_limit_next: int = 0
     patch_mismatch: bool = False
     patch_error: bool = False
-    patch_echo: dict[str, Any] = field(default_factory=dict)  # overrides values in the PATCH answer
+    patch_echo: dict[str, Any] = field(
+        default_factory=dict
+    )  # overrides values in the PATCH answer
     push_live: bool = True
     expires_in: int = 3600
     challenge: str = ""
@@ -60,17 +65,28 @@ class FakeState:
     ws_silent: bool = False
     device_unavailable: bool = False  # every device path answers 503
     authorize_status: int = 200  # e.g. 503: the sign-in page is down
-    self_asserted_status: int | None = None  # e.g. 429: answered instead of checking the password
-    confirmed_status: int = 302  # e.g. 200: an interstitial page instead of the redirect
+    self_asserted_status: int | None = (
+        None  # e.g. 429: answered instead of checking the password
+    )
+    confirmed_status: int = (
+        302  # e.g. 200: an interstitial page instead of the redirect
+    )
     token_text: str | None = None  # a non-JSON answer to the code exchange
-    overrides: dict[str, tuple[int, str]] = field(default_factory=dict)  # path -> (status, body), answered as is
-    handshake: str = "{}" + RS  # the live channel's answer to the handshake, plus any frames in the same message
+    overrides: dict[str, tuple[int, str]] = field(
+        default_factory=dict
+    )  # path -> (status, body), answered as is
+    handshake: str = (
+        "{}" + RS
+    )  # the live channel's answer to the handshake, plus any frames in the same message
     close_after_handshake: bool = False
     close_after_enter: bool = False
 
     def issue_tokens(self) -> dict[str, Any]:
         self.token_counter += 1
-        access, refresh = f"access-{self.token_counter}", f"refresh-{self.token_counter}"
+        access, refresh = (
+            f"access-{self.token_counter}",
+            f"refresh-{self.token_counter}",
+        )
         self.access_tokens.add(access)
         self.refresh_tokens.add(refresh)
         now = int(time.time())
@@ -119,12 +135,17 @@ async def authorize(request: web.Request) -> web.Response:
     if state.authorize_status != 200:
         return web.Response(status=state.authorize_status, text="unavailable")
     if not state.login_page_ok:
-        return web.Response(text="<html><body>maintenance</body></html>", content_type="text/html")
+        return web.Response(
+            text="<html><body>maintenance</body></html>", content_type="text/html"
+        )
     settings = (
         '{"csrf":"%s","transId":"StateProperties=fake","sanitizerPolicy":sanitize,'
         '"hosts":{"tenant":"%s","policy":"%s"}}' % (CSRF, TENANT, POLICY)
     )
-    resp = web.Response(text=f"<html><script>\nvar SETTINGS = {settings};\n</script></html>", content_type="text/html")
+    resp = web.Response(
+        text=f"<html><script>\nvar SETTINGS = {settings};\n</script></html>",
+        content_type="text/html",
+    )
     resp.set_cookie("x-ms-cpim-trans", "trans-fake")
     return resp
 
@@ -132,25 +153,42 @@ async def authorize(request: web.Request) -> web.Response:
 async def self_asserted(request: web.Request) -> web.Response:
     state = _state(request)
     if state.self_asserted_status is not None:
-        return web.Response(status=state.self_asserted_status, headers={"Retry-After": "1"})
+        return web.Response(
+            status=state.self_asserted_status, headers={"Retry-After": "1"}
+        )
     if request.headers.get("X-CSRF-TOKEN") != CSRF:
         return web.Response(status=403)
     if state.require_cookie and "x-ms-cpim-trans" not in request.cookies:
         return web.Response(status=400, text="missing cookie")
     form = await request.post()
-    if form.get("signInName") == state.username and form.get("password") == state.password:
+    if (
+        form.get("signInName") == state.username
+        and form.get("password") == state.password
+    ):
         return web.Response(text='{"status":"200"}', content_type="application/json")
-    return web.Response(text='{"status":"400","errorCode":"AADB2C90225","message":"wrong"}', content_type="application/json")
+    return web.Response(
+        text='{"status":"400","errorCode":"AADB2C90225","message":"wrong"}',
+        content_type="application/json",
+    )
 
 
 async def confirmed(request: web.Request) -> web.Response:
     if _state(request).confirmed_status != 302:
-        return web.Response(status=_state(request).confirmed_status, text="<html>accept the new terms</html>", content_type="text/html")
+        return web.Response(
+            status=_state(request).confirmed_status,
+            text="<html>accept the new terms</html>",
+            content_type="text/html",
+        )
     body = (
         '<html><body>Object moved to <a href="msal5a83cc16-ffb1-42e9-9859-9fbf07f36df8%3a%2f%2fauth'
         f'%3fstate%3dfake%26code%3d{CODE}">here</a>.</body></html>'
     )
-    return web.Response(status=302, headers={"Location": f"{REDIRECT}?state=fake&code={CODE}"}, text=body, content_type="text/html")
+    return web.Response(
+        status=302,
+        headers={"Location": f"{REDIRECT}?state=fake&code={CODE}"},
+        text=body,
+        content_type="text/html",
+    )
 
 
 async def token(request: web.Request) -> web.Response:
@@ -163,14 +201,20 @@ async def token(request: web.Request) -> web.Response:
         return web.Response(text=state.token_text, content_type="text/html")
     if grant == "authorization_code":
         verifier = str(form.get("code_verifier", ""))
-        expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+        expected = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            .decode()
+            .rstrip("=")
+        )
         if form.get("code") != CODE or expected != state.challenge:
             return web.json_response({"error": "invalid_grant"}, status=400)
         return web.json_response(state.issue_tokens())
     if grant == "refresh_token":
         if state.refresh_ok and form.get("refresh_token") in state.refresh_tokens:
             return web.json_response(state.issue_tokens())
-        return web.json_response({"error": "invalid_grant", "error_description": "expired"}, status=400)
+        return web.json_response(
+            {"error": "invalid_grant", "error_description": "expired"}, status=400
+        )
     return web.json_response({"error": "unsupported_grant_type"}, status=400)
 
 
@@ -199,7 +243,9 @@ async def patch_parameters(request):
     state = _device_state(request)
     changes = await request.json()
     if state.patch_error:
-        return web.json_response({"error": {"type": "InvalidParameterValue"}}, status=500)
+        return web.json_response(
+            {"error": {"type": "InvalidParameterValue"}}, status=500
+        )
     if not state.patch_mismatch:
         state.parameters.update(changes)
     return web.json_response({**state.parameters, **state.patch_echo})
@@ -223,13 +269,22 @@ async def regenerate(request):
 async def realtime_enter(request):
     state = _device_state(request)
     if state.realtime_enter_status != 200:
-        return web.Response(status=state.realtime_enter_status, text="device not reachable")
+        return web.Response(
+            status=state.realtime_enter_status, text="device not reachable"
+        )
     if state.push_live:
-        message = json.dumps({
-            "type": 1,
-            "target": "SendMessageToDevice",
-            "arguments": [{"id": state.device["serialNumber"], **state.realtime}],
-        }) + RS
+        message = (
+            json.dumps(
+                {
+                    "type": 1,
+                    "target": "SendMessageToDevice",
+                    "arguments": [
+                        {"id": state.device["serialNumber"], **state.realtime}
+                    ],
+                }
+            )
+            + RS
+        )
         for ws in list(state.sockets):
             if not ws.closed:
                 await ws.send_str(message)
@@ -250,18 +305,30 @@ async def realtime_leave(request):
 
 
 async def negotiate(request):
-    return web.json_response({"url": "https://signalr.example/client/?hub=gruenbeck", "accessToken": WS_TOKEN})
+    return web.json_response(
+        {
+            "url": "https://signalr.example/client/?hub=gruenbeck",
+            "accessToken": WS_TOKEN,
+        }
+    )
 
 
 async def client_negotiate(request):
-    if request.headers.get("Authorization") != f"Bearer {WS_TOKEN}" or request.query.get("hub") != "gruenbeck":
+    if (
+        request.headers.get("Authorization") != f"Bearer {WS_TOKEN}"
+        or request.query.get("hub") != "gruenbeck"
+    ):
         return web.Response(status=401)
     return web.json_response({"connectionId": CONNECTION_ID, "availableTransports": []})
 
 
 async def client_ws(request):
     state = _state(request)
-    if state.ws_reject or request.query.get("access_token") != WS_TOKEN or request.query.get("id") != CONNECTION_ID:
+    if (
+        state.ws_reject
+        or request.query.get("access_token") != WS_TOKEN
+        or request.query.get("id") != CONNECTION_ID
+    ):
         return web.Response(status=401)
     ws = web.WebSocketResponse()
     await ws.prepare(request)
@@ -317,9 +384,17 @@ def make_app(state: FakeState | None = None) -> web.Application:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8099)
-    parser.add_argument("--no-cookie-check", action="store_true", help="for clients that drop cookies from IP hosts")
+    parser.add_argument(
+        "--no-cookie-check",
+        action="store_true",
+        help="for clients that drop cookies from IP hosts",
+    )
     args = parser.parse_args()
-    web.run_app(make_app(FakeState(require_cookie=not args.no_cookie_check)), host="127.0.0.1", port=args.port)
+    web.run_app(
+        make_app(FakeState(require_cookie=not args.no_cookie_check)),
+        host="127.0.0.1",
+        port=args.port,
+    )
 
 
 if __name__ == "__main__":

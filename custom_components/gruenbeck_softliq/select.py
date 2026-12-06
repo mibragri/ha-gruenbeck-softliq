@@ -1,4 +1,5 @@
 """Operating mode, weekday modes, regeneration mode, hardness unit."""
+
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -15,13 +16,20 @@ PARALLEL_UPDATES = 1
 # (key, parameter, mapping, enabled by default)
 SELECTS: tuple[tuple[str, str, dict[int, str], bool], ...] = (
     ("operation_mode", "pmode", OPERATION_MODES, True),
-    *((f"operation_mode_{day}", f"pmode{day}", OPERATION_MODES, False) for day in WEEKDAYS),
+    *(
+        (f"operation_mode_{day}", f"pmode{day}", OPERATION_MODES, False)
+        for day in WEEKDAYS
+    ),
     ("regeneration_mode", "pregmode", REGENERATION_MODES, True),
     ("hardness_unit", "phunit", HARDNESS_UNIT_OPTIONS, True),
 )
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GruenbeckConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     coordinator = entry.runtime_data
     async_add_entities(
         ParameterSelect(coordinator, key, param, mapping, enabled)
@@ -33,7 +41,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, as
 class ParameterSelect(GruenbeckEntity, SelectEntity):
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str, mapping: dict[int, str], enabled: bool) -> None:
+    def __init__(
+        self,
+        coordinator: GruenbeckCoordinator,
+        key: str,
+        param: str,
+        mapping: dict[int, str],
+        enabled: bool,
+    ) -> None:
         super().__init__(coordinator, key)
         self._param = param
         self._mapping = mapping
