@@ -36,6 +36,19 @@ async def test_history_only_hourly(hass, setup_integration, client):
     assert client.calls.count("device") == 2
 
 
+async def test_unchanged_data_does_not_update_entities(hass, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    updates = []
+    unsub = coordinator.async_add_listener(lambda: updates.append(1))
+    await coordinator.async_refresh()
+    coordinator._publish(replace(coordinator.data))
+    assert updates == []
+    client.params["pmode"] = 3
+    await coordinator.async_refresh()
+    assert updates == [1]
+    unsub()
+
+
 async def test_backoff_and_recovery(hass, setup_integration, client):
     coordinator = setup_integration.runtime_data
     client.error = CloudConnectionError("down")
