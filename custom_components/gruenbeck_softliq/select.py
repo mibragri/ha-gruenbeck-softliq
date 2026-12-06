@@ -30,6 +30,7 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the selects the device has."""
     coordinator = entry.runtime_data
     async_add_entities(
         ParameterSelect(coordinator, key, param, mapping, enabled)
@@ -39,6 +40,8 @@ async def async_setup_entry(
 
 
 class ParameterSelect(GruenbeckEntity, SelectEntity):
+    """One parameter with a fixed set of values."""
+
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
@@ -49,6 +52,7 @@ class ParameterSelect(GruenbeckEntity, SelectEntity):
         mapping: dict[int, str],
         enabled: bool,
     ) -> None:
+        """Map the parameter's raw values to options."""
         super().__init__(coordinator, key)
         self._param = param
         self._mapping = mapping
@@ -58,7 +62,9 @@ class ParameterSelect(GruenbeckEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
+        """Option of the current raw value."""
         return self._mapping.get(self.coordinator.data.parameters.get(self._param))
 
     async def async_select_option(self, option: str) -> None:
+        """Write the raw value of the option."""
         await self.coordinator.async_write({self._param: self._reverse[option]})

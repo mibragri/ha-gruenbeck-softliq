@@ -32,14 +32,17 @@ def live_active(realtime: dict[str, Any]) -> bool:
 
 
 def next_live_delay(live_ok: bool, realtime: dict[str, Any]) -> int:
+    """Seconds until the next live session."""
     if not live_ok:
         return LIVE_FAULT_INTERVAL_S
     return LIVE_ACTIVE_DELAY_S if live_active(realtime) else LIVE_INTERVAL_S
 
 
 def needs_repair(fault_since: datetime | None, now: datetime) -> bool:
+    """Whether the live fault has lasted long enough for a repair issue."""
     return fault_since is not None and now - fault_since >= REPAIR_AFTER
 
 
 def history_due(last_fetch: float | None, now: float) -> bool:
+    """Whether the hourly history is due."""
     return last_fetch is None or now - last_fetch >= HISTORY_INTERVAL_S

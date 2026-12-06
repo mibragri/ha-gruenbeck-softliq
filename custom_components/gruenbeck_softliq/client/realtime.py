@@ -69,6 +69,8 @@ def parse_frames(text: str, serial: str) -> tuple[dict[str, Any], bool]:
 
 
 class LiveSession:
+    """Runs single live sessions over the SignalR channel."""
+
     def __init__(
         self,
         session: aiohttp.ClientSession,
@@ -78,6 +80,7 @@ class LiveSession:
         clock: Callable[[], float] = time.monotonic,
         margin: float = 30.0,
     ) -> None:
+        """Use the given HTTP session, transport and REST API."""
         self._session = session
         self._transport = transport
         self._api = api

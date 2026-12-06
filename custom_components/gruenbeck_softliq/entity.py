@@ -8,10 +8,13 @@ from .coordinator import GruenbeckCoordinator
 
 
 class GruenbeckEntity(CoordinatorEntity[GruenbeckCoordinator]):
+    """Base class of all entities of one softener."""
+
     _attr_has_entity_name = True
     live = False
 
     def __init__(self, coordinator: GruenbeckCoordinator, key: str) -> None:
+        """Name the entity by key and attach it to the softener's device."""
         super().__init__(coordinator)
         device = coordinator.data.device
         self._attr_unique_id = f"{device.id}_{key}"
@@ -28,4 +31,5 @@ class GruenbeckEntity(CoordinatorEntity[GruenbeckCoordinator]):
 
     @property
     def available(self) -> bool:
+        """Live entities are unavailable while live values fail."""
         return super().available and (not self.live or self.coordinator.data.live_ok)

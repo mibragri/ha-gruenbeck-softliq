@@ -22,6 +22,7 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the error and connection binary sensors."""
     coordinator = entry.runtime_data
     async_add_entities(
         [
@@ -33,14 +34,18 @@ async def async_setup_entry(
 
 
 class ErrorSensor(GruenbeckEntity, BinarySensorEntity):
+    """On while the softener reports an error."""
+
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
     @property
     def is_on(self) -> bool:
+        """Whether the softener reports an error."""
         return self.coordinator.data.device.has_error
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        """The unresolved errors."""
         return {
             "errors": [
                 {
@@ -63,10 +68,12 @@ class CloudConnectionSensor(GruenbeckEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
+        """Available once data was fetched, also while REST fails."""
         return self.coordinator.data is not None
 
     @property
     def is_on(self) -> bool:
+        """Whether the last REST update succeeded."""
         return self.coordinator.last_update_success
 
 
@@ -78,8 +85,10 @@ class LiveConnectionSensor(GruenbeckEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
+        """Available once data was fetched, also during a live fault."""
         return self.coordinator.data is not None
 
     @property
     def is_on(self) -> bool:
+        """Whether the last live session delivered values."""
         return self.coordinator.data.live_ok

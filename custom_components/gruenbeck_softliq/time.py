@@ -22,6 +22,7 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the regeneration times the device has."""
     coordinator = entry.runtime_data
     async_add_entities(
         RegenerationTime(coordinator, day, slot)
@@ -32,10 +33,13 @@ async def async_setup_entry(
 
 
 class RegenerationTime(GruenbeckEntity, TimeEntity):
+    """One regeneration time of one weekday."""
+
     _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: GruenbeckCoordinator, day: str, slot: int) -> None:
+        """Entity for slot 1 to 3 of one weekday."""
         super().__init__(coordinator, f"regeneration_time_{day}_{slot}")
         self._attr_translation_key = f"regeneration_time_{day}"
         self._attr_translation_placeholders = {"slot": str(slot)}
@@ -43,7 +47,9 @@ class RegenerationTime(GruenbeckEntity, TimeEntity):
 
     @property
     def native_value(self) -> time | None:
+        """Current time, None if not set."""
         return parse_hhmm(self.coordinator.data.parameters.get(self._param))
 
     async def async_set_value(self, value: time) -> None:
+        """Write the time as HH:MM."""
         await self.coordinator.async_write({self._param: value.strftime("%H:%M")})

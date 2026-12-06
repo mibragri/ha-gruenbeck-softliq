@@ -36,6 +36,8 @@ STEP_OPTIONS = [*sorted(set(REGENERATION_STEPS.values())), "other"]
 
 @dataclass(frozen=True, kw_only=True)
 class GruenbeckSensorDescription(SensorEntityDescription):
+    """Sensor description with value, unit and existence functions."""
+
     value_fn: Callable[[SoftenerData], Any]
     live: bool = False
     exists_fn: Callable[[SoftenerData], bool] = lambda _data: True
@@ -200,6 +202,7 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the sensors the data supports."""
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
         GruenbeckSensor(coordinator, description)
@@ -211,27 +214,33 @@ async def async_setup_entry(
 
 
 class GruenbeckSensor(GruenbeckEntity, SensorEntity):
+    """Sensor driven by a description."""
+
     entity_description: GruenbeckSensorDescription
 
     def __init__(
         self, coordinator: GruenbeckCoordinator, description: GruenbeckSensorDescription
     ) -> None:
+        """Use the description's key and live flag."""
         super().__init__(coordinator, description.key)
         self.entity_description = description
         self.live = description.live
 
     @property
     def native_value(self) -> Any:
+        """Value from the description."""
         return self.entity_description.value_fn(self.coordinator.data)
 
     @property
     def native_unit_of_measurement(self) -> str | None:
+        """Unit from the data if it varies, else the fixed one."""
         if self.entity_description.unit_fn is not None:
             return self.entity_description.unit_fn(self.coordinator.data)
         return super().native_unit_of_measurement
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Extra attributes from the description."""
         if self.entity_description.attrs_fn is None:
             return None
         return self.entity_description.attrs_fn(self.coordinator.data)
@@ -245,8 +254,10 @@ class LastLiveSensor(GruenbeckEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
+        """Available once data was fetched, also during a live fault."""
         return self.coordinator.data is not None
 
     @property
     def native_value(self) -> datetime | None:
+        """Time of the last live value."""
         return self.coordinator.data.last_live

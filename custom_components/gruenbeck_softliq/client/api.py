@@ -43,9 +43,12 @@ def same_value(sent: Any, echoed: Any) -> bool:
 
 
 class Api:
+    """REST calls to the cloud API; renews the token once after a 401."""
+
     def __init__(
         self, transport: Transport, auth: Auth, endpoints: Endpoints = PRODUCTION
     ) -> None:
+        """Use the given transport and sign-in."""
         self._transport = transport
         self._auth = auth
         self._base = endpoints.api
@@ -111,6 +114,7 @@ class Api:
         return response
 
     async def devices(self) -> list[SoftenerDevice]:
+        """Softeners of the account (other device types are left out)."""
         data = (await self._call("GET", "/api/devices")).json()
         if not isinstance(data, list):
             raise CloudResponseError(200, "device list is not a list")
@@ -121,6 +125,7 @@ class Api:
         ]
 
     async def device(self, device_id: str) -> SoftenerDevice:
+        """One softener; refuses an answer for another device."""
         device = SoftenerDevice.from_json(
             (
                 await self._call(
@@ -133,6 +138,7 @@ class Api:
         return device
 
     async def parameters(self, device_id: str) -> dict[str, Any]:
+        """Settings of one softener."""
         data = (
             await self._call(
                 "GET", f"/api/devices/{device_id}/parameters", device_id=device_id
@@ -143,6 +149,7 @@ class Api:
         return data
 
     async def salt_history(self, device_id: str) -> list[DailyUsage]:
+        """Daily salt use."""
         return parse_history(
             (
                 await self._call(
@@ -154,6 +161,7 @@ class Api:
         )
 
     async def water_history(self, device_id: str) -> list[DailyUsage]:
+        """Daily water use."""
         return parse_history(
             (
                 await self._call(
@@ -192,6 +200,7 @@ class Api:
         return body
 
     async def regenerate(self, device_id: str) -> None:
+        """Start a regeneration."""
         await self._call(
             "POST",
             f"/api/devices/{device_id}/regenerate",
@@ -201,6 +210,7 @@ class Api:
         )
 
     async def realtime_enter(self, device_id: str) -> None:
+        """Ask the device to send live values; a 5xx is a LiveStartError."""
         try:
             await self._call(
                 "POST",
@@ -214,6 +224,7 @@ class Api:
             raise
 
     async def realtime_refresh(self, device_id: str) -> dict[str, Any]:
+        """Ask for current values; returns them if the answer carries any."""
         response = await self._call(
             "POST",
             f"/api/devices/{device_id}/realtime/refresh",
@@ -224,6 +235,7 @@ class Api:
         return body if isinstance(body, dict) else {}
 
     async def realtime_leave(self, device_id: str) -> None:
+        """End the live values of the device."""
         await self._call(
             "POST",
             f"/api/devices/{device_id}/realtime/leave",

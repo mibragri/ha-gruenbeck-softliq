@@ -71,6 +71,7 @@ class Transport:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        """Use the given HTTP session; clock and sleep are replaceable for tests."""
         self.session = session
         self._min_gap = min_gap
         self._timeout = aiohttp.ClientTimeout(total=timeout)

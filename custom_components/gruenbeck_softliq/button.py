@@ -16,9 +16,13 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the regenerate button."""
     async_add_entities([RegenerateButton(entry.runtime_data, "regenerate")])
 
 
 class RegenerateButton(GruenbeckEntity, ButtonEntity):
+    """Starts a regeneration."""
+
     async def async_press(self) -> None:
+        """Start a regeneration and follow it live."""
         await self.coordinator.async_regenerate()

@@ -27,6 +27,7 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the hardness settings the device has."""
     coordinator = entry.runtime_data
     async_add_entities(
         HardnessNumber(coordinator, key, param)
@@ -44,11 +45,13 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
     _attr_native_max_value = 1000  # ppm needs more than 100
 
     def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str) -> None:
+        """Entity for one hardness parameter."""
         super().__init__(coordinator, key)
         self._param = param
 
     @property
     def native_value(self) -> float | None:
+        """Current setting."""
         return self.coordinator.data.parameters.get(self._param)
 
     @property
@@ -57,13 +60,16 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
 
     @property
     def native_step(self) -> float:
+        """0.1 for °e and mol/m³, else 1."""
         return 0.1 if self._fractional else 1
 
     @property
     def native_unit_of_measurement(self) -> str | None:
+        """The device's hardness unit."""
         return HARDNESS_UNITS.get(self.coordinator.data.parameters.get("phunit") or 1)
 
     async def async_set_native_value(self, value: float) -> None:
+        """Write the setting."""
         await self.coordinator.async_write(
             {self._param: round(value, 1) if self._fractional else round(value)}
         )
