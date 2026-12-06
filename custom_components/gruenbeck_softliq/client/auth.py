@@ -176,7 +176,6 @@ class Auth:
         endpoints: Endpoints = PRODUCTION,
         tokens: TokenSet | None = None,
         on_tokens: Callable[[TokenSet], None] | None = None,
-        clock: Callable[[], float] = time.time,
     ) -> None:
         """Hold the credentials and, if stored, the tokens of one account."""
         self._transport = transport
@@ -185,7 +184,6 @@ class Auth:
         self._endpoints = endpoints
         self._tokens = tokens
         self._on_tokens = on_tokens
-        self._clock = clock
         self._lock = asyncio.Lock()
         self._login_failure: GruenbeckError | None = None
 
@@ -210,7 +208,7 @@ class Auth:
             tokens = self._tokens
             if tokens is None:
                 tokens = await self._login()
-            elif tokens.needs_refresh(self._clock()):
+            elif tokens.needs_refresh(time.time()):
                 try:
                     tokens = await self._refresh(tokens)
                 except AuthError:
@@ -327,7 +325,7 @@ class Auth:
             if "expires_on" in body:
                 expires_on = float(body["expires_on"])
             else:
-                expires_on = self._clock() + float(body["expires_in"])
+                expires_on = time.time() + float(body["expires_in"])
         except (KeyError, TypeError, ValueError) as err:
             raise CloudResponseError(200, "token answer without expiry") from err
         refresh = body.get("refresh_token") or (
