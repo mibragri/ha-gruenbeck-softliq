@@ -110,6 +110,55 @@ async def test_silent_server_is_bounded_by_budget(session, endpoints, state):
     assert state.sockets == []
 
 
+async def test_slow_setup_and_leave_keep_the_collected_values(
+    session, endpoints, state
+):
+    """Only the setup counts against the margin: the full collection and a slow leave come on top."""
+    transport = Transport(session, min_gap=0)
+    api = Api(
+        transport,
+        Auth(transport, state.username, state.password, endpoints=endpoints),
+        endpoints,
+    )
+    enter, leave = api.realtime_enter, api.realtime_leave
+
+    async def slow_enter(device_id):
+        await enter(device_id)  # the values are pushed here
+        await asyncio.sleep(0.6)
+
+    async def slow_leave(device_id):
+        await asyncio.sleep(0.6)
+        await leave(device_id)
+
+    api.realtime_enter, api.realtime_leave = slow_enter, slow_leave
+    live = LiveSession(session, transport, api, endpoints, margin=1.0)
+    assert await live.collect("dev-0001", "SN0000TEST", 0.5) == state.realtime
+    assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
+
+
+async def test_setup_that_never_completes_fails_within_the_margin(
+    session, endpoints, state
+):
+    transport = Transport(session, min_gap=0)
+    api = Api(
+        transport,
+        Auth(transport, state.username, state.password, endpoints=endpoints),
+        endpoints,
+    )
+    enter = api.realtime_enter
+
+    async def hanging_enter(device_id):
+        await enter(device_id)
+        await asyncio.sleep(30)
+
+    api.realtime_enter = hanging_enter
+    live = LiveSession(session, transport, api, endpoints, margin=0.5)
+    started = time.monotonic()
+    with pytest.raises(CloudConnectionError, match="setup"):
+        await live.collect("dev-0001", "SN0000TEST", 5)
+    assert time.monotonic() - started < 2
+
+
 async def _until_entered(state):
     while ("POST", "/api/devices/dev-0001/realtime/enter") not in state.calls:
         await asyncio.sleep(0.01)

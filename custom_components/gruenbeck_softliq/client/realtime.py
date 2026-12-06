@@ -91,19 +91,20 @@ class LiveSession:
     async def collect(
         self, device_id: str, serial: str, duration: float
     ) -> dict[str, Any]:
-        """Values pushed for this device during one session of about duration seconds, bounded by duration + margin."""
-        budget_end = asyncio.get_running_loop().time() + duration + self._margin
+        """Values pushed for this device during one session of about duration seconds.
+
+        The setup (negotiate up to realtime/refresh) may take at most margin seconds. Collecting then
+        runs for duration and returns what came; leave and close have their own bounds.
+        """
         try:
-            async with asyncio.timeout_at(budget_end):
-                return await self._collect(device_id, serial, duration, budget_end)
+            async with asyncio.timeout(self._margin) as setup:
+                return await self._collect(device_id, serial, duration, setup)
         except TimeoutError:
-            # Every inner wait has its own handling, so a TimeoutError here is the budget running out.
-            raise CloudConnectionError(
-                "live session exceeded its time budget"
-            ) from None
+            # Every inner wait has its own handling, so a TimeoutError here is the setup running out of time.
+            raise CloudConnectionError("live session setup took too long") from None
 
     async def _collect(
-        self, device_id: str, serial: str, duration: float, budget_end: float
+        self, device_id: str, serial: str, duration: float, setup: asyncio.Timeout
     ) -> dict[str, Any]:
         ws_token = await self._api.negotiate()
         answer = await self._transport.request(
@@ -142,12 +143,13 @@ class LiveSession:
         entered = False
         try:
             await ws.send_str(WS_HANDSHAKE)
-            rest = await self._await_handshake(ws, self._remaining(budget_end))
+            rest = await self._await_handshake(ws, HANDSHAKE_TIMEOUT_S)
             found, closed = parse_frames(rest, serial)
             values.update(found)
             await self._api.realtime_enter(device_id)
             entered = True
             values.update(_without_id(await self._api.realtime_refresh(device_id)))
+            setup.reschedule(None)
             deadline = self._clock() + duration
             while not closed and (remaining := deadline - self._clock()) > 0:
                 try:
@@ -177,13 +179,6 @@ class LiveSession:
         if not values:
             raise LiveNoDataError("the live session delivered no values")
         return values
-
-    @staticmethod
-    def _remaining(budget_end: float) -> float:
-        return max(
-            0.0,
-            min(HANDSHAKE_TIMEOUT_S, budget_end - asyncio.get_running_loop().time()),
-        )
 
     async def _await_handshake(
         self, ws: aiohttp.ClientWebSocketResponse, timeout: float
