@@ -1,0 +1,98 @@
+"""REST calls against the fake cloud."""
+import pytest
+
+from custom_components.gruenbeck_softliq.client.api import Api
+from custom_components.gruenbeck_softliq.client.auth import Auth
+from custom_components.gruenbeck_softliq.client.errors import CloudResponseError, WriteError
+from custom_components.gruenbeck_softliq.client.transport import Transport
+from tests.fake_cloud import TENANT
+
+
+@pytest.fixture
+def sleeps():
+    return []
+
+
+@pytest.fixture
+def api(session, endpoints, state, sleeps):
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    transport = Transport(session, min_gap=0, sleep=fake_sleep)
+    return Api(transport, Auth(transport, state.username, state.password, endpoints=endpoints), endpoints)
+
+
+async def test_devices(api):
+    devices = await api.devices()
+    assert [d.id for d in devices] == ["dev-0001"]
+
+
+async def test_device_and_parameters(api):
+    assert (await api.device("dev-0001")).serial == "SN0000TEST"
+    assert (await api.parameters("dev-0001"))["pmode"] == 2
+
+
+async def test_unknown_device(api):
+    with pytest.raises(CloudResponseError) as err:
+        await api.device("other")
+    assert err.value.status == 404
+
+
+async def test_history(api):
+    assert (await api.water_history("dev-0001"))[-1].value == 140.0
+    assert (await api.salt_history("dev-0001"))[-1].value == 125.0
+
+
+async def test_set_parameters_confirmed(api, state):
+    result = await api.set_parameters("dev-0001", {"pmode": 1})
+    assert result["pmode"] == 1 and state.parameters["pmode"] == 1
+
+
+async def test_set_parameters_not_confirmed(api, state):
+    state.patch_mismatch = True
+    with pytest.raises(WriteError, match="pmode"):
+        await api.set_parameters("dev-0001", {"pmode": 1})
+
+
+async def test_set_parameters_refused(api, state):
+    state.patch_error = True
+    with pytest.raises(WriteError, match="InvalidParameterValue"):
+        await api.set_parameters("dev-0001", {"pmode": 9})
+
+
+async def test_401_refreshes_once(api, state):
+    await api.devices()
+    state.access_tokens.clear()
+    await api.devices()
+    assert ("POST", f"{TENANT}/oauth2/v2.0/token") in state.calls
+
+
+async def test_rate_limit_waits_and_retries(api, state, sleeps):
+    await api.devices()
+    state.rate_limit_next = 1
+    assert len(await api.devices()) == 1
+    assert 1.0 in sleeps
+
+
+async def test_recent_responses_and_password(api, state):
+    await api.devices()
+    await api.regenerate("dev-0001")
+    assert api.recent[-1]["path"] == "/api/devices/dev-0001/regenerate"
+    assert ("POST", "/api/devices/dev-0001/regenerate") in state.calls
+    assert state.password_seen_on == [f"{TENANT}/SelfAsserted"]
+
+
+async def test_negotiate(api):
+    assert await api.negotiate() == "ws-token-fake"
+
+
+async def test_401_after_refresh_error_hides_device(api, state):
+    class Never(set):
+        def __contains__(self, item):
+            return False
+
+    state.access_tokens = Never()
+    with pytest.raises(CloudResponseError) as err:
+        await api.device("dev-0001")
+    assert err.value.status == 401
+    assert "dev-0001" not in str(err.value)
