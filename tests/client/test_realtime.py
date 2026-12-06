@@ -1,12 +1,14 @@
 """One live session against the fake cloud."""
 import asyncio
 import json
+import time
+import traceback
 
 import pytest
 
 from custom_components.gruenbeck_softliq.client.api import Api
 from custom_components.gruenbeck_softliq.client.auth import Auth
-from custom_components.gruenbeck_softliq.client.errors import CloudResponseError, LiveNoDataError
+from custom_components.gruenbeck_softliq.client.errors import CloudConnectionError, CloudResponseError, LiveNoDataError
 from custom_components.gruenbeck_softliq.client.realtime import LiveSession, parse_frames
 from custom_components.gruenbeck_softliq.client.transport import Transport
 
@@ -49,9 +51,30 @@ async def test_enter_500_is_reported_and_socket_closed(live, state):
     assert err.value.status == 500
     await asyncio.sleep(0.1)
     assert state.sockets == []
+    assert ("POST", "/api/devices/dev-0001/realtime/leave") not in state.calls
 
 
 async def test_no_values(live, state):
     state.push_live = False
     with pytest.raises(LiveNoDataError):
         await live.collect("dev-0001", "SN0000TEST", 0.3)
+
+
+async def test_rejected_socket_does_not_leak_token(live, state):
+    state.ws_reject = True
+    with pytest.raises(CloudConnectionError) as err:
+        await live.collect("dev-0001", "SN0000TEST", 0.3)
+    assert "ws-token-fake" not in "".join(traceback.format_exception(err.value))
+
+
+async def test_silent_server_is_bounded_by_budget(session, endpoints, state):
+    transport = Transport(session, min_gap=0)
+    api = Api(transport, Auth(transport, state.username, state.password, endpoints=endpoints), endpoints)
+    short = LiveSession(session, transport, api, endpoints, margin=0.5)
+    state.ws_silent = True
+    started = time.monotonic()
+    with pytest.raises(CloudConnectionError):
+        await short.collect("dev-0001", "SN0000TEST", 0.2)
+    assert time.monotonic() - started < 3
+    await asyncio.sleep(0.2)
+    assert state.sockets == []

@@ -5,6 +5,7 @@ No connection is held between sessions; the caller decides when the next one run
 from __future__ import annotations
 
 from collections.abc import Callable
+import asyncio
 import contextlib
 import json
 import logging
@@ -20,6 +21,7 @@ from .transport import Transport
 
 _LOGGER = logging.getLogger(__name__)
 HANDSHAKE_TIMEOUT_S = 10.0
+CLOSE_TIMEOUT_S = 5.0
 WS_HEADERS = {"Origin": "null", "Pragma": "no-cache", "Cache-Control": "no-cache", "User-Agent": USER_AGENT_WS}
 
 
@@ -59,14 +61,28 @@ class LiveSession:
         api: Api,
         endpoints: Endpoints = PRODUCTION,
         clock: Callable[[], float] = time.monotonic,
+        margin: float = 30.0,
     ) -> None:
         self._session = session
         self._transport = transport
         self._api = api
         self._endpoints = endpoints
         self._clock = clock
+        self._margin = margin
 
     async def collect(self, device_id: str, serial: str, duration: float) -> dict[str, Any]:
+        budget = duration + self._margin
+        try:
+            async with asyncio.timeout(budget) as scope:
+                return await self._collect(device_id, serial, duration, scope)
+        except TimeoutError:
+            if scope.expired():
+                raise CloudConnectionError("live session exceeded its time budget") from None
+            raise
+
+    async def _collect(
+        self, device_id: str, serial: str, duration: float, scope: asyncio.Timeout
+    ) -> dict[str, Any]:
         ws_token = await self._api.negotiate()
         answer = await self._transport.request(
             "POST",
@@ -89,48 +105,61 @@ class LiveSession:
                 headers=WS_HEADERS,  # no heartbeat: sessions last seconds; aiohttp re-arms its timer after close
             )
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CloudConnectionError(f"live connection failed: {type(err).__name__}") from err
+            # from None: aiohttp's own error text can carry the URL with the access token
+            raise CloudConnectionError(f"live connection failed: {type(err).__name__}") from None
 
         values: dict[str, Any] = {}
         entered = False
         try:
             await ws.send_str(WS_HANDSHAKE)
-            await self._await_handshake(ws)
+            rest = await self._await_handshake(ws, self._remaining(scope))
+            found, closed = parse_frames(rest, serial)
+            values.update(found)
             await self._api.realtime_enter(device_id)
             entered = True
             values.update(_without_id(await self._api.realtime_refresh(device_id)))
             deadline = self._clock() + duration
-            while (remaining := deadline - self._clock()) > 0:
+            while not closed and (remaining := deadline - self._clock()) > 0:
                 try:
                     message = await ws.receive(timeout=remaining)
                 except TimeoutError:
                     break
                 if message.type != aiohttp.WSMsgType.TEXT:
+                    _LOGGER.debug("Live channel ended with message type %s", message.type)
                     break
                 found, closed = parse_frames(message.data, serial)
                 values.update(found)
-                if closed:
-                    break
         finally:
-            if entered:
-                with contextlib.suppress(GruenbeckError):
-                    await self._api.realtime_leave(device_id)
-            await ws.close()
+            try:
+                if entered:
+                    with contextlib.suppress(GruenbeckError):
+                        await self._api.realtime_leave(device_id)
+            finally:
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(CLOSE_TIMEOUT_S):
+                        await ws.close()
         if not values:
             raise LiveNoDataError("the live session delivered no values")
         return values
 
-    async def _await_handshake(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+    def _remaining(self, scope: asyncio.Timeout) -> float:
+        when = scope.when()
+        return HANDSHAKE_TIMEOUT_S if when is None else max(0.0, min(HANDSHAKE_TIMEOUT_S, when - asyncio.get_running_loop().time()))
+
+    async def _await_handshake(self, ws: aiohttp.ClientWebSocketResponse, timeout: float) -> str:
+        """Wait for the handshake answer; return any frames that came in the same message."""
         try:
-            message = await ws.receive(timeout=HANDSHAKE_TIMEOUT_S)
+            message = await ws.receive(timeout=timeout)
         except TimeoutError as err:
             raise CloudConnectionError("no answer to the live handshake") from err
         if message.type != aiohttp.WSMsgType.TEXT:
             raise CloudConnectionError("live channel closed during the handshake")
-        first = message.data.split(RECORD_SEPARATOR, 1)[0] or "{}"
+        first, _, rest = message.data.partition(RECORD_SEPARATOR)
+        first = first or "{}"
         try:
             answer = json.loads(first)
         except ValueError as err:
             raise CloudConnectionError("unreadable live handshake answer") from err
         if isinstance(answer, dict) and answer.get("error"):
             raise CloudConnectionError(f"live handshake refused: {answer['error']}")
+        return rest

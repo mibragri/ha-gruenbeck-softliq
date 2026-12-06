@@ -57,6 +57,8 @@ class FakeState:
     parameters: dict[str, Any] = field(default_factory=lambda: load("parameters.json"))
     realtime: dict[str, Any] = field(default_factory=lambda: load("realtime.json"))
     sockets: list[web.WebSocketResponse] = field(default_factory=list)
+    ws_reject: bool = False
+    ws_silent: bool = False
 
     def issue_tokens(self) -> dict[str, Any]:
         self.token_counter += 1
@@ -235,7 +237,7 @@ async def client_negotiate(request):
 
 async def client_ws(request):
     state = _state(request)
-    if request.query.get("access_token") != WS_TOKEN or request.query.get("id") != CONNECTION_ID:
+    if state.ws_reject or request.query.get("access_token") != WS_TOKEN or request.query.get("id") != CONNECTION_ID:
         return web.Response(status=401)
     ws = web.WebSocketResponse()
     await ws.prepare(request)
@@ -244,7 +246,8 @@ async def client_ws(request):
         await ws.close()
         return ws
     state.sockets.append(ws)
-    await ws.send_str("{}" + RS)
+    if not state.ws_silent:
+        await ws.send_str("{}" + RS)
     try:
         async for _msg in ws:
             pass
