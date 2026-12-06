@@ -13,6 +13,12 @@ async def test_diagnostics_redacted(hass, hass_client, entry, client):
         "path": "/api/realtime/negotiate",
         "status": 200,
         "body": {"url": "https://x.example/client/?hub=gruenbeck", "accessToken": "ws-secret-token"},
+    }, {
+        "method": "GET",
+        "path": "/api/other",
+        "status": 200,
+        # unlisted keys: only the known secret values can catch these
+        "body": {"sasToken": "acc-secret", "note": "refresh ref-secret", "echo": "correct-password", "who": "owner@example.invalid"},
     }]
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
