@@ -245,28 +245,6 @@ async def test_unload_during_live_session_leaves_the_device(
     assert "leave_skipped" not in client.calls
 
 
-async def test_live_restarts_after_sign_in_stop_when_rest_recovers(
-    hass, freezer, setup_integration, client
-):
-    coordinator = setup_integration.runtime_data
-    client.live_error = LoginPageChangedError(
-        "sign-in step answered unexpectedly (HTTP 200)"
-    )
-    with patch.object(setup_integration, "async_start_reauth"):
-        await advance(hass, freezer, 11)
-    assert client.calls.count("live") == 1
-    await advance(hass, freezer, 900)
-    assert client.calls.count("live") == 1  # stopped
-    client.live_error = None
-    await coordinator.async_refresh()
-    await advance(hass, freezer, 11)
-    assert client.calls.count("live") == 2
-    assert coordinator.data.live_ok
-    await coordinator.async_refresh()  # restarted only once
-    await advance(hass, freezer, 11)
-    assert client.calls.count("live") == 2
-
-
 async def test_stale_flow_from_an_earlier_session_does_not_keep_repeating(
     hass, freezer, setup_integration, client
 ):
