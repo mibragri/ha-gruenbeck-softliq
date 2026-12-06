@@ -1,5 +1,6 @@
 """Live sessions: first run, fault handling, repair after 3 h, active repetition, REST timer unaffected."""
 import asyncio
+import logging
 from datetime import timedelta
 
 import pytest
@@ -229,3 +230,29 @@ async def test_stale_flow_from_an_earlier_session_does_not_keep_repeating(hass, 
     assert setup_integration.runtime_data.data.realtime["mflow1"] == 0.6  # still shown from before
     await advance(hass, freezer, 2)
     assert client.calls.count("live") == 2
+
+
+def records(caplog, text):
+    return [r for r in caplog.records if text in r.getMessage()]
+
+
+async def test_live_outage_is_logged_once_at_info(hass, freezer, setup_integration, client, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.gruenbeck_softliq")
+    client.live_error = CloudConnectionError("live connection failed: TimeoutError")
+    await advance(hass, freezer, 11)
+    await advance(hass, freezer, 900)
+    assert [r.levelno for r in records(caplog, "Live session failed")] == [logging.INFO]
+    client.live_error = None
+    await advance(hass, freezer, 900)
+    assert [r.levelno for r in records(caplog, "Live connection works again")] == [logging.INFO]
+
+
+async def test_unexpected_live_error_traceback_only_once_per_fault(hass, freezer, setup_integration, client, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.gruenbeck_softliq")
+    client.live_error = RuntimeError("boom")
+    await advance(hass, freezer, 11)
+    await advance(hass, freezer, 900)
+    assert client.calls.count("live") == 2
+    levels = [r.levelno for r in records(caplog, "Unexpected error in live session")]
+    assert levels == [logging.ERROR, logging.DEBUG]
+    assert records(caplog, "Unexpected error in live session")[0].exc_info is not None

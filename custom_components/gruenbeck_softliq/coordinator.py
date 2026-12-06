@@ -127,7 +127,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         except GruenbeckError as err:
             self._history_fetched = time.monotonic()
             if not self._history_failing:
-                _LOGGER.warning("Grünbeck history not available, keeping the previous values: %s", self._mask(str(err)))
+                _LOGGER.info("Grünbeck history not available, keeping the previous values: %s", self._mask(str(err)))
             self._history_failing = True
             return None, None
         self._history_fetched = time.monotonic()
@@ -216,7 +216,10 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             if isinstance(err, GruenbeckError):
                 self._live_failed(str(err), firmware_hang=isinstance(err, LiveStartError) and self.last_update_success)
             else:
-                _LOGGER.exception("Unexpected error in live session")
+                if self.data.live_fault_since is None:  # traceback once per fault, then only a short line
+                    _LOGGER.exception("Unexpected error in live session")
+                else:
+                    _LOGGER.debug("Unexpected error in live session: %s", type(err).__name__)
                 self._live_failed(f"unexpected {type(err).__name__}")
         else:
             if self._shutdown:
@@ -256,7 +259,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         now = dt_util.utcnow()
         since = self.data.live_fault_since or now
         if self.data.live_fault_since is None:
-            _LOGGER.warning("Live session failed: %s", self._mask(reason))
+            _LOGGER.info("Live session failed: %s", self._mask(reason))
         self._publish(replace(self.data, live_ok=False, live_fault_since=since))
         self._repair_since = (self._repair_since or now) if firmware_hang else None
         if needs_repair(self._repair_since, now):
