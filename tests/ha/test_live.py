@@ -1,9 +1,11 @@
 """Live sessions: first run, fault handling, repair after 3 h, active repetition, REST timer unaffected."""
+import asyncio
 from datetime import timedelta
+from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.gruenbeck_softliq.client import CloudResponseError
+from custom_components.gruenbeck_softliq.client import AuthError, CloudResponseError
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
 
@@ -60,3 +62,34 @@ async def test_live_does_not_delay_rest_polling(hass, freezer, setup_integration
     await advance(hass, freezer, 50)
     assert client.calls.count("device") == 2
     unsub()
+
+
+async def test_requested_session_does_not_overlap(hass, freezer, setup_integration, client):
+    client.live_gate = asyncio.Event()
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()  # session started, blocked on the gate
+    assert client.calls.count("live") == 1
+    setup_integration.runtime_data.request_live_soon()
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert client.calls.count("live") == 1
+    client.live_gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await advance(hass, freezer, 2)
+    assert client.calls.count("live") == 2
+
+
+async def test_auth_error_marks_live_down_and_stops(hass, freezer, setup_integration, client):
+    await advance(hass, freezer, 11)
+    assert setup_integration.runtime_data.data.live_ok
+    client.live_error = AuthError("rejected")
+    with patch.object(setup_integration, "async_start_reauth") as reauth:
+        await advance(hass, freezer, 301)
+    reauth.assert_called_once()
+    assert not setup_integration.runtime_data.data.live_ok
+    assert setup_integration.runtime_data.data.realtime["msaltrange"] == 60
+    await advance(hass, freezer, 900)
+    assert client.calls.count("live") == 2

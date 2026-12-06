@@ -1,6 +1,7 @@
 """HA-side fixtures: a fake client instead of the cloud, a config entry, setup and teardown."""
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ class FakeClient:
         self.error: Exception | None = None
         self.live_error: Exception | None = None
         self.write_error: Exception | None = None
+        self.live_gate: asyncio.Event | None = None
         self.calls: list[str] = []
         self.written: list[dict[str, Any]] = []
 
@@ -79,6 +81,8 @@ class FakeClient:
 
     async def live(self, device_id, serial, duration):
         self.calls.append("live")
+        if self.live_gate is not None:
+            await self.live_gate.wait()
         if self.live_error is not None:
             raise self.live_error
         return dict(self.realtime)
