@@ -7,7 +7,7 @@ from typing import Any
 
 from .auth import Auth
 from .const import API_VERSION, PRODUCTION, USER_AGENT_APP, Endpoints
-from .errors import CloudResponseError, WriteError
+from .errors import CloudResponseError, LiveStartError, WriteError
 from .models import DailyUsage, SoftenerDevice, parse_history
 from .transport import Response, Transport, safe_path
 
@@ -108,7 +108,12 @@ class Api:
         await self._call("POST", f"/api/devices/{device_id}/regenerate", device_id=device_id, json_body={}, ok=(200, 202))
 
     async def realtime_enter(self, device_id: str) -> None:
-        await self._call("POST", f"/api/devices/{device_id}/realtime/enter", device_id=device_id, ok=(200, 202))
+        try:
+            await self._call("POST", f"/api/devices/{device_id}/realtime/enter", device_id=device_id, ok=(200, 202))
+        except CloudResponseError as err:
+            if err.status >= 500:
+                raise LiveStartError(err.status, str(err)) from err
+            raise
 
     async def realtime_refresh(self, device_id: str) -> dict[str, Any]:
         response = await self._call("POST", f"/api/devices/{device_id}/realtime/refresh", device_id=device_id, ok=(200, 202))

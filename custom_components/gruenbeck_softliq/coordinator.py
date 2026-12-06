@@ -16,7 +16,16 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .client import AuthError, DailyUsage, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice, WriteError
+from .client import (
+    AuthError,
+    DailyUsage,
+    GruenbeckClient,
+    GruenbeckError,
+    LiveStartError,
+    LoginPageChangedError,
+    SoftenerDevice,
+    WriteError,
+)
 from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR, ISSUE_LIVE_FAULT
 from .schedule import (
     LIVE_ACTIVE_DELAY_S,
@@ -63,6 +72,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._live_task: asyncio.Task[None] | None = None
         self._live_again = False
         self._shutdown = False
+        # Start of the known firmware hang: live start answered 5xx while REST works. Drives the repair issue only.
+        self._repair_since: datetime | None = None
 
     async def _async_update_data(self) -> SoftenerData:
         try:
@@ -76,9 +87,11 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         except AuthError as err:
             raise ConfigEntryAuthFailed("Grünbeck sign-in required") from err
         except LoginPageChangedError as err:
+            self._repair_since = None
             self._set_backoff(failed=True)
             raise UpdateFailed(f"Grünbeck login page structure changed, the integration needs an update ({err})") from err
         except GruenbeckError as err:
+            self._repair_since = None
             self._set_backoff(failed=True)
             raise UpdateFailed(f"Grünbeck cloud error: {err}") from err
         self._set_backoff(failed=False)
@@ -169,7 +182,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 self.config_entry.async_start_reauth(self.hass)
                 return
             if isinstance(err, GruenbeckError):
-                self._live_failed(str(err))
+                self._live_failed(str(err), firmware_hang=isinstance(err, LiveStartError) and self.last_update_success)
             else:
                 _LOGGER.exception("Unexpected error in live session")
                 self._live_failed(f"unexpected {type(err).__name__}")
@@ -200,16 +213,19 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             last_live=dt_util.utcnow(),
             live_fault_since=None,
         ))
+        self._repair_since = None
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     @callback
-    def _live_failed(self, reason: str) -> None:
+    def _live_failed(self, reason: str, *, firmware_hang: bool = False) -> None:
+        """Mark live down. Only the known firmware hang starts or extends the repair clock."""
         now = dt_util.utcnow()
         since = self.data.live_fault_since or now
         if self.data.live_fault_since is None:
             _LOGGER.warning("Live session failed: %s", self._mask(reason))
         self._publish(replace(self.data, live_ok=False, live_fault_since=since))
-        if needs_repair(since, now):
+        self._repair_since = (self._repair_since or now) if firmware_hang else None
+        if needs_repair(self._repair_since, now):
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,

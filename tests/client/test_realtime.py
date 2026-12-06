@@ -109,3 +109,12 @@ async def test_cancel_with_failing_leave_stays_cancelled(live, state, monkeypatc
         await task
     await asyncio.sleep(0.1)
     assert state.sockets == []
+
+
+async def test_enter_500_is_a_live_start_error(live, state):
+    from custom_components.gruenbeck_softliq.client.errors import LiveStartError
+
+    state.realtime_enter_status = 503
+    with pytest.raises(LiveStartError) as err:
+        await live.collect("dev-0001", "SN0000TEST", 0.5)
+    assert err.value.status == 503

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError, LiveStartError
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
 
@@ -36,7 +36,7 @@ async def test_fault_and_slower_retry(hass, freezer, setup_integration, client):
 
 async def test_repair_issue_after_three_hours_and_cleared(hass, freezer, setup_integration, client):
     issue_id = f"live_fault_{setup_integration.entry_id}"
-    client.live_error = CloudResponseError(500, "enter returned 500")
+    client.live_error = LiveStartError(500, "enter returned 500")
     await advance(hass, freezer, 11)
     for _ in range(12):  # 12 x 15 min = 3 h
         await advance(hass, freezer, 900)
@@ -129,3 +129,40 @@ async def test_live_warning_masks_device_id_and_serial(hass, freezer, setup_inte
     await advance(hass, freezer, 11)
     assert "Live session failed" in caplog.text
     assert "dev-0001" not in caplog.text and "SN0000TEST" not in caplog.text
+
+
+async def three_hours_of_live_failures(hass, freezer):
+    await advance(hass, freezer, 11)
+    for _ in range(13):  # 13 x 15 min > 3 h
+        await advance(hass, freezer, 900)
+
+
+async def test_network_failures_do_not_raise_repair(hass, freezer, setup_integration, client):
+    client.live_error = CloudConnectionError("live connection failed: ClientConnectorError")
+    await three_hours_of_live_failures(hass, freezer)
+    data = setup_integration.runtime_data.data
+    assert not data.live_ok and data.live_fault_since is not None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"live_fault_{setup_integration.entry_id}") is None
+
+
+async def test_start_errors_while_rest_fails_do_not_raise_repair(hass, freezer, setup_integration, client):
+    client.error = CloudConnectionError("down")
+    await setup_integration.runtime_data.async_refresh()
+    assert not setup_integration.runtime_data.last_update_success
+    client.live_error = LiveStartError(500, "enter returned 500")
+    await three_hours_of_live_failures(hass, freezer)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"live_fault_{setup_integration.entry_id}") is None
+
+
+async def test_other_failure_restarts_the_repair_clock(hass, freezer, setup_integration, client):
+    issue_id = f"live_fault_{setup_integration.entry_id}"
+    client.live_error = LiveStartError(500, "enter returned 500")
+    await advance(hass, freezer, 11)
+    for _ in range(8):  # 2 h of start errors
+        await advance(hass, freezer, 900)
+    client.live_error = CloudConnectionError("live connection failed: TimeoutError")
+    await advance(hass, freezer, 900)
+    client.live_error = LiveStartError(500, "enter returned 500")
+    for _ in range(8):  # 2 h again: 4 h of fault, but not 3 h of start errors in a row
+        await advance(hass, freezer, 900)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

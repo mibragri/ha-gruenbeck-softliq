@@ -22,6 +22,10 @@ class RateLimitedError(CloudResponseError):
     """The cloud kept answering 429 after one wait."""
 
 
+class LiveStartError(CloudResponseError):
+    """The cloud answered 5xx when asked to start a live session (the known firmware hang)."""
+
+
 class AuthError(GruenbeckError):
     """The cloud rejected the credentials or the refresh token."""
 

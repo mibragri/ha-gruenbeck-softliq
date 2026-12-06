@@ -15,6 +15,7 @@ from .errors import (
     CloudResponseError,
     GruenbeckError,
     LiveNoDataError,
+    LiveStartError,
     LoginPageChangedError,
     RateLimitedError,
     WriteError,
@@ -26,7 +27,7 @@ from .transport import Transport
 
 __all__ = [
     "PRODUCTION", "REDACTED", "AuthError", "CloudConnectionError", "CloudResponseError", "DailyUsage",
-    "DeviceError", "Endpoints", "GruenbeckClient", "GruenbeckError", "LiveNoDataError",
+    "DeviceError", "Endpoints", "GruenbeckClient", "GruenbeckError", "LiveNoDataError", "LiveStartError",
     "LoginPageChangedError", "RateLimitedError", "SoftenerDevice", "TokenSet", "WriteError", "redact",
 ]
 
