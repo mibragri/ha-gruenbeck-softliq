@@ -315,6 +315,33 @@ async def test_unexpected_live_error_traceback_only_once_per_fault(
     assert records(caplog, "Unexpected error in live session")[0].exc_info is not None
 
 
+async def test_unexpected_live_error_after_a_network_fault_keeps_its_traceback(
+    hass, freezer, setup_integration, client, caplog
+):
+    caplog.set_level(logging.DEBUG, logger="custom_components.gruenbeck_softliq")
+    client.live_error = CloudConnectionError("live connection failed: TimeoutError")
+    await advance(hass, freezer, 11)
+    client.live_error = KeyError("mflow1")
+    await advance(hass, freezer, 900)
+    await advance(hass, freezer, 900)
+    logged = records(caplog, "Unexpected error in live session")
+    assert [r.levelno for r in logged] == [logging.ERROR, logging.DEBUG]
+    assert logged[0].exc_info is not None
+
+
+async def test_unexpected_live_error_traceback_again_after_live_worked(
+    hass, freezer, setup_integration, client, caplog
+):
+    client.live_error = RuntimeError("boom")
+    await advance(hass, freezer, 11)
+    client.live_error = None
+    await advance(hass, freezer, 900)
+    client.live_error = RuntimeError("boom")
+    await advance(hass, freezer, 300)
+    logged = records(caplog, "Unexpected error in live session")
+    assert [r.levelno for r in logged] == [logging.ERROR, logging.ERROR]
+
+
 def _raise_live_fault(hass, entry):
     ir.async_create_issue(
         hass,
