@@ -1,6 +1,4 @@
 """REST calls to the Grünbeck cloud API."""
-from __future__ import annotations
-
 from collections import deque
 import json
 from typing import Any

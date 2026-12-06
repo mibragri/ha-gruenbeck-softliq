@@ -5,8 +5,6 @@ Only a network error, or a failure before that request, may lead to an automatic
 Any other failure from that request on is a LoginPageChangedError and is kept: the same Auth
 raises it again instead of sending the password once more (R13).
 """
-from __future__ import annotations
-
 import asyncio
 import base64
 from collections.abc import Callable

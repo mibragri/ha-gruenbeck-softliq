@@ -1,6 +1,4 @@
 """Typed views of cloud answers. Unknown fields are ignored; missing optional fields become None."""
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, tzinfo
 from typing import Any

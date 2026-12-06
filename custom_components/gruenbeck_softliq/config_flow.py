@@ -3,8 +3,6 @@
 The takeover copies email and password from the other integration's entry inside Home Assistant.
 Nothing leaves Home Assistant, and the password is never shown or pre-filled.
 """
-from __future__ import annotations
-
 from collections.abc import Callable
 import logging
 from typing import Any

@@ -1,6 +1,4 @@
 """Diagnostics download. Everything personal or secret is redacted."""
-from __future__ import annotations
-
 from dataclasses import asdict
 from datetime import date, datetime, time
 from typing import Any

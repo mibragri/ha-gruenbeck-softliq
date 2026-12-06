@@ -2,8 +2,6 @@
 
 No connection is held between sessions; the caller decides when the next one runs.
 """
-from __future__ import annotations
-
 from collections.abc import Callable
 import asyncio
 import contextlib

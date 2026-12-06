@@ -1,6 +1,4 @@
 """Errors raised by the client. Messages never contain credentials or tokens."""
-from __future__ import annotations
-
 
 class GruenbeckError(Exception):
     """Base class for all client errors."""

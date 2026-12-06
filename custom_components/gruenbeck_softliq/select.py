@@ -1,6 +1,4 @@
 """Operating mode, weekday modes, regeneration mode, hardness unit."""
-from __future__ import annotations
-
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant

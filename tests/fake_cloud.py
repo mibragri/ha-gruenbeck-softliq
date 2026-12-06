@@ -4,8 +4,6 @@ Used in process by the client tests and standalone by the podman check:
     python fake_cloud.py --port 8099 --no-cookie-check
 All values come from tests/fixtures and are invented.
 """
-from __future__ import annotations
-
 import argparse
 import base64
 from dataclasses import dataclass, field
