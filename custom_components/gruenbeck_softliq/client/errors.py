@@ -1,0 +1,38 @@
+"""Errors raised by the client. Messages never contain credentials or tokens."""
+from __future__ import annotations
+
+
+class GruenbeckError(Exception):
+    """Base class for all client errors."""
+
+
+class CloudConnectionError(GruenbeckError):
+    """The cloud could not be reached (network error or timeout)."""
+
+
+class CloudResponseError(GruenbeckError):
+    """The cloud answered with an unexpected status or content."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class RateLimitedError(CloudResponseError):
+    """The cloud kept answering 429 after one wait."""
+
+
+class AuthError(GruenbeckError):
+    """The cloud rejected the credentials or the refresh token."""
+
+
+class LoginPageChangedError(GruenbeckError):
+    """The sign-in pages no longer have the expected structure."""
+
+
+class WriteError(GruenbeckError):
+    """A parameter change was refused or not confirmed by the device."""
+
+
+class LiveNoDataError(GruenbeckError):
+    """A live session ended without delivering any value."""

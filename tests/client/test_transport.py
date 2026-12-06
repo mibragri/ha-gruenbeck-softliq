@@ -1,0 +1,103 @@
+"""Transport: serialized requests, minimum gap, 429 handling, error mapping."""
+import pytest
+from aiohttp import ClientSession, web
+from aiohttp.test_utils import TestServer
+
+from custom_components.gruenbeck_softliq.client.errors import CloudConnectionError, CloudResponseError, RateLimitedError
+from custom_components.gruenbeck_softliq.client.transport import Transport, retry_after_seconds
+
+
+@pytest.fixture
+async def server():
+    hits = {"limited": 0}
+
+    async def ok(request):
+        return web.json_response({"a": 1})
+
+    async def boom(request):
+        return web.Response(status=503, text="down")
+
+    async def limited(request):
+        hits["limited"] += 1
+        if hits["limited"] == 1:
+            return web.Response(status=429, headers={"Retry-After": "2"})
+        return web.json_response({"ok": True})
+
+    async def always(request):
+        return web.Response(status=429, headers={"Retry-After": "1"})
+
+    app = web.Application()
+    app.router.add_get("/ok", ok)
+    app.router.add_get("/boom", boom)
+    app.router.add_get("/limited", limited)
+    app.router.add_get("/always", always)
+    srv = TestServer(app)
+    await srv.start_server()
+    yield srv
+    await srv.close()
+
+
+@pytest.fixture
+async def session():
+    async with ClientSession() as s:
+        yield s
+
+
+def make(session, sleeps, now=None, min_gap=0.0):
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    clock = (lambda: now[0]) if now is not None else None
+    kwargs = {"min_gap": min_gap, "sleep": fake_sleep}
+    if clock:
+        kwargs["clock"] = clock
+    return Transport(session, **kwargs)
+
+
+async def test_returns_json(server, session):
+    response = await make(session, []).request("GET", str(server.make_url("/ok")))
+    assert response.status == 200
+    assert response.json() == {"a": 1}
+
+
+async def test_unexpected_status_raises(server, session):
+    with pytest.raises(CloudResponseError) as err:
+        await make(session, []).request("GET", str(server.make_url("/boom")))
+    assert err.value.status == 503
+
+
+async def test_expected_status_passes(server, session):
+    response = await make(session, []).request("GET", str(server.make_url("/boom")), ok=(503,))
+    assert response.text == "down"
+
+
+async def test_429_waits_retry_after_once(server, session):
+    sleeps = []
+    response = await make(session, sleeps).request("GET", str(server.make_url("/limited")))
+    assert response.json() == {"ok": True}
+    assert 2.0 in sleeps
+
+
+async def test_second_429_raises(server, session):
+    with pytest.raises(RateLimitedError):
+        await make(session, []).request("GET", str(server.make_url("/always")))
+
+
+async def test_connection_error(session):
+    with pytest.raises(CloudConnectionError):
+        await make(session, []).request("GET", "http://127.0.0.1:9/")
+
+
+async def test_minimum_gap_between_requests(server, session):
+    sleeps, now = [], [100.0]
+    transport = make(session, sleeps, now=now, min_gap=1.0)
+    await transport.request("GET", str(server.make_url("/ok")))
+    await transport.request("GET", str(server.make_url("/ok")))
+    assert sleeps == [1.0]
+
+
+def test_retry_after_is_clamped():
+    assert retry_after_seconds({"Retry-After": "0"}) == 1.0
+    assert retry_after_seconds({"Retry-After": "9999"}) == 300.0
+    assert retry_after_seconds({"Retry-After": "soon"}) == 5.0
+    assert retry_after_seconds({}) == 5.0

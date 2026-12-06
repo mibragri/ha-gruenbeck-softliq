@@ -1,0 +1,119 @@
+"""HTTP access to the cloud: one request at a time, a minimum gap, 429 handling."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+import json
+import logging
+import time
+from typing import Any
+
+import aiohttp
+from yarl import URL
+
+from .const import MIN_REQUEST_GAP_S, REQUEST_TIMEOUT_S
+from .errors import CloudConnectionError, CloudResponseError, RateLimitedError
+
+_LOGGER = logging.getLogger(__name__)
+MAX_RETRY_AFTER_S = 300.0
+
+
+@dataclass(frozen=True)
+class Response:
+    """Status, headers (case-insensitive) and body text of one answer."""
+
+    status: int
+    headers: Mapping[str, str]
+    text: str
+
+    def json(self) -> Any:
+        """Body parsed as JSON; empty body is None."""
+        if not self.text:
+            return None
+        try:
+            return json.loads(self.text)
+        except ValueError as err:
+            raise CloudResponseError(self.status, "response is not JSON") from err
+
+
+def retry_after_seconds(headers: Mapping[str, str]) -> float:
+    """Seconds to wait after a 429, clamped to 1..300 s."""
+    try:
+        value = float(headers.get("Retry-After", "5"))
+    except ValueError:
+        value = 5.0
+    return min(max(value, 1.0), MAX_RETRY_AFTER_S)
+
+
+class Transport:
+    """Serializes all HTTP requests of one account. Logs method, path and status only."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        *,
+        min_gap: float = MIN_REQUEST_GAP_S,
+        timeout: float = REQUEST_TIMEOUT_S,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self.session = session
+        self._min_gap = min_gap
+        self._timeout = aiohttp.ClientTimeout(total=timeout)
+        self._clock = clock
+        self._sleep = sleep
+        self._lock = asyncio.Lock()
+        self._last: float | None = None
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        params: Mapping[str, str] | None = None,
+        data: Any = None,
+        json_body: Any = None,
+        allow_redirects: bool = False,
+        ok: tuple[int, ...] = (200,),
+    ) -> Response:
+        """Send one request; retry once after a 429; raise on any status not in ok."""
+        path = URL(url).path
+        async with self._lock:
+            for attempt in (1, 2):
+                response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
+                if response.status == 429:
+                    if attempt == 1:
+                        await self._sleep(retry_after_seconds(response.headers))
+                        continue
+                    raise RateLimitedError(429, f"{method} {path} rate limited")
+                if response.status not in ok:
+                    raise CloudResponseError(response.status, f"{method} {path} returned {response.status}")
+                return response
+        raise AssertionError("unreachable")
+
+    async def _send(self, method, url, path, headers, params, data, json_body, allow_redirects) -> Response:
+        if self._last is not None:
+            wait = self._min_gap - (self._clock() - self._last)
+            if wait > 0:
+                await self._sleep(wait)
+        try:
+            async with self.session.request(
+                method,
+                url,
+                headers=headers,
+                params=params,
+                data=data,
+                json=json_body,
+                allow_redirects=allow_redirects,
+                timeout=self._timeout,
+            ) as resp:
+                text = await resp.text()
+                response = Response(resp.status, resp.headers.copy(), text)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise CloudConnectionError(f"{method} {path}: {type(err).__name__}") from err
+        finally:
+            self._last = self._clock()
+        _LOGGER.debug("%s %s -> %s", method, path, response.status)
+        return response
