@@ -1,0 +1,74 @@
+"""Error state and connection diagnostics."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import GruenbeckConfigEntry
+from .entity import GruenbeckEntity
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    coordinator = entry.runtime_data
+    async_add_entities([
+        ErrorSensor(coordinator, "has_error"),
+        CloudConnectionSensor(coordinator, "cloud_connection"),
+        LiveConnectionSensor(coordinator, "live_connection"),
+    ])
+
+
+class ErrorSensor(GruenbeckEntity, BinarySensorEntity):
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data.device.has_error
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "errors": [
+                {
+                    "code": e.code,
+                    "message": e.message,
+                    "description": e.description,
+                    "type": e.type,
+                    "date": e.date.isoformat() if e.date else None,
+                }
+                for e in self.coordinator.data.device.unresolved_errors
+            ]
+        }
+
+
+class CloudConnectionSensor(GruenbeckEntity, BinarySensorEntity):
+    """On while REST polling (including sign-in) succeeds. Always available."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.last_update_success
+
+
+class LiveConnectionSensor(GruenbeckEntity, BinarySensorEntity):
+    """On while the last live session delivered values. Always available."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data.live_ok
