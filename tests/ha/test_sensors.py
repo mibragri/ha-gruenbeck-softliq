@@ -75,3 +75,11 @@ async def test_unlisted_regeneration_step_is_other(hass, freezer, setup_integrat
     step = state_of(hass, "sensor", "regeneration_step")
     assert step.state == "other"
     assert "other" in step.attributes["options"] and "unknown" not in step.attributes["options"]
+
+
+async def test_day_counts_are_durations(hass, freezer, setup_integration):
+    await go_live(hass, freezer)
+    for key in ("salt_range", "next_service"):
+        state = state_of(hass, "sensor", key)
+        assert state.attributes["device_class"] == "duration", key
+        assert state.attributes["unit_of_measurement"] == "d", key
