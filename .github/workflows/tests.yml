@@ -14,4 +14,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.14 .venv
       - run: uv pip install --python .venv -r requirements_test.txt
+      - name: ruff
+        run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
+      - name: mypy
+        run: .venv/bin/mypy --strict custom_components/gruenbeck_softliq
       - run: .venv/bin/pytest -q --cov=custom_components.gruenbeck_softliq --cov-branch --cov-report=term-missing --cov-fail-under=100
