@@ -76,3 +76,13 @@ async def test_regenerate_button_triggers_live(hass, freezer, setup_integration,
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert client.calls.count("live") == 1
+
+
+async def test_write_with_blocked_sign_in_starts_reauth(hass, setup_integration, client):
+    from custom_components.gruenbeck_softliq.client import LoginPageChangedError
+
+    eid = entity_id(hass, "select", "operation_mode")
+    client.write_error = LoginPageChangedError("sign-in answer is not JSON")
+    with patch.object(setup_integration, "async_start_reauth") as reauth, pytest.raises(HomeAssistantError):
+        await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "eco"}, blocking=True)
+    reauth.assert_called_once()

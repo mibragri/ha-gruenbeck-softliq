@@ -171,3 +171,11 @@ async def test_validate_account_detaches_session_on_error(hass):
             await validate_account(hass, "u", "p")
     session.detach.assert_called_once_with()
     session.close.assert_not_awaited()
+
+
+async def test_reauth_shows_login_page_changed(hass, entry):
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    with patch(VALIDATE, AsyncMock(side_effect=LoginPageChangedError("x"))):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSWORD: "p"})
+    assert result["step_id"] == "reauth_confirm" and result["errors"] == {"base": "login_page_changed"}
