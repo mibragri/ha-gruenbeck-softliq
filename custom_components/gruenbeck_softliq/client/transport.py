@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -35,6 +36,11 @@ class Response:
             return json.loads(self.text)
         except ValueError as err:
             raise CloudResponseError(self.status, "response is not JSON") from err
+
+
+def safe_path(url: str) -> str:
+    """URL path with the device id after /devices/ masked, safe for logs and errors."""
+    return re.sub(r"(/devices/)[^/]+", r"\1<device>", URL(url).path)
 
 
 def retry_after_seconds(headers: Mapping[str, str]) -> float:
@@ -79,7 +85,7 @@ class Transport:
         ok: tuple[int, ...] = (200,),
     ) -> Response:
         """Send one request; retry once after a 429; raise on any status not in ok."""
-        path = URL(url).path
+        path = safe_path(url)
         async with self._lock:
             for attempt in (1, 2):
                 response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
@@ -109,7 +115,10 @@ class Transport:
                 allow_redirects=allow_redirects,
                 timeout=self._timeout,
             ) as resp:
-                text = await resp.text()
+                try:
+                    text = await resp.text()
+                except UnicodeDecodeError as err:
+                    raise CloudResponseError(resp.status, f"{method} {path} body is not valid text") from err
                 response = Response(resp.status, resp.headers.copy(), text)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CloudConnectionError(f"{method} {path}: {type(err).__name__}") from err
