@@ -12,6 +12,9 @@ from . import GruenbeckConfigEntry
 from .coordinator import GruenbeckCoordinator
 from .entity import GruenbeckEntity
 
+# One write at a time: the cloud serializes requests anyway
+PARALLEL_UPDATES = 1
+
 SWITCHES = (
     ("daylight_saving_time", "pdlstauto"),
     ("buzzer", "pbuzzer"),

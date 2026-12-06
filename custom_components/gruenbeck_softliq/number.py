@@ -11,6 +11,9 @@ from .const import HARDNESS_UNITS
 from .coordinator import GruenbeckCoordinator
 from .entity import GruenbeckEntity
 
+# One write at a time: the cloud serializes requests anyway
+PARALLEL_UPDATES = 1
+
 NUMBERS = (("raw_water_hardness_setting", "prawhard"), ("soft_water_hardness_setting", "psetsoft"))
 FRACTIONAL_UNITS = frozenset({3, 4})  # °e and mol/m³ need a decimal place; °dH, °fH and ppm are whole numbers
 
