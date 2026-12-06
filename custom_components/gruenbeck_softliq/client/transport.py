@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 import json
 import logging
@@ -38,9 +38,16 @@ class Response:
             raise CloudResponseError(self.status, "response is not JSON") from err
 
 
-def safe_path(url: str) -> str:
-    """URL path with the device id after /devices/ masked, safe for logs and errors."""
-    return re.sub(r"(/devices/)[^/]+", r"\1<device>", URL(url).path)
+def safe_path(url: str, secrets: Iterable[str] = ()) -> str:
+    """URL path with the device id masked, safe for logs and errors.
+
+    Every given secret (the full device id, which may contain "/") is replaced first;
+    then the segment after /devices/ is masked in case no id was given.
+    """
+    path = URL(url).path
+    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
+        path = path.replace(secret, "<device>")
+    return re.sub(r"(/devices/)[^/]+", r"\1<device>", path)
 
 
 def retry_after_seconds(headers: Mapping[str, str]) -> float:
@@ -83,9 +90,13 @@ class Transport:
         json_body: Any = None,
         allow_redirects: bool = False,
         ok: tuple[int, ...] = (200,),
+        secrets: Iterable[str] = (),
     ) -> Response:
-        """Send one request; retry once after a 429; raise on any status not in ok."""
-        path = safe_path(url)
+        """Send one request; retry once after a 429; raise on any status not in ok.
+
+        secrets are masked in the path used for logs and error messages (e.g. the device id).
+        """
+        path = safe_path(url, secrets)
         async with self._lock:
             for attempt in (1, 2):
                 response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)

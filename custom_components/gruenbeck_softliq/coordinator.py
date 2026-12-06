@@ -116,6 +116,13 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 })
         self._errors_primed = True
 
+    def _mask(self, text: str) -> str:
+        """Hide the device id and serial in texts that reach the log."""
+        secrets = {self.device_id, self.data.device.serial if self.data else ""}
+        for secret in sorted((s for s in secrets if s), key=len, reverse=True):
+            text = text.replace(secret, "<device>")
+        return text
+
     @property
     def _issue_id(self) -> str:
         return f"{ISSUE_LIVE_FAULT}_{self.config_entry.entry_id}"
@@ -200,7 +207,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         now = dt_util.utcnow()
         since = self.data.live_fault_since or now
         if self.data.live_fault_since is None:
-            _LOGGER.warning("Live session failed: %s", reason)
+            _LOGGER.warning("Live session failed: %s", self._mask(reason))
         self._publish(replace(self.data, live_ok=False, live_fault_since=since))
         if needs_repair(since, now):
             ir.async_create_issue(

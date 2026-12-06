@@ -96,3 +96,22 @@ async def test_401_after_refresh_error_hides_device(api, state):
         await api.device("dev-0001")
     assert err.value.status == 401
     assert "dev-0001" not in str(err.value)
+
+
+SLASH_ID = "softliQ.D/SN0000SLASH"
+
+
+async def test_device_id_with_slash_is_not_quoted(api, state):
+    state.device["id"] = SLASH_ID
+    assert (await api.device(SLASH_ID)).id == SLASH_ID
+    assert ("GET", f"/api/devices/{SLASH_ID}/") in state.calls
+
+
+async def test_error_for_device_id_with_slash_hides_the_whole_id(api, state):
+    state.device["id"] = SLASH_ID
+    state.device_unavailable = True
+    with pytest.raises(CloudResponseError) as err:
+        await api.parameters(SLASH_ID)
+    assert err.value.status == 503
+    assert "SN0000SLASH" not in str(err.value) and "softliQ.D" not in str(err.value)
+    assert "/api/devices/<device>/parameters" in str(err.value)

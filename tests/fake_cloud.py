@@ -59,6 +59,7 @@ class FakeState:
     sockets: list[web.WebSocketResponse] = field(default_factory=list)
     ws_reject: bool = False
     ws_silent: bool = False
+    device_unavailable: bool = False  # every device path answers 503
 
     def issue_tokens(self) -> dict[str, Any]:
         self.token_counter += 1
@@ -159,6 +160,8 @@ def _device_state(request: web.Request) -> FakeState:
     state = _state(request)
     if request.match_info["device_id"] != state.device["id"]:
         raise web.HTTPNotFound()
+    if state.device_unavailable:
+        raise web.HTTPServiceUnavailable()
     return state
 
 
@@ -271,15 +274,15 @@ def make_app(state: FakeState | None = None) -> web.Application:
     r.add_get(f"{TENANT}/api/CombinedSigninAndSignup/confirmed", confirmed)
     r.add_post(f"{TENANT}/oauth2/v2.0/token", token)
     r.add_get("/api/devices", devices)
-    r.add_get("/api/devices/{device_id}/", device)
-    r.add_get("/api/devices/{device_id}/parameters", parameters)
-    r.add_patch("/api/devices/{device_id}/parameters", patch_parameters)
-    r.add_get("/api/devices/{device_id}/measurements/salt", salt)
-    r.add_get("/api/devices/{device_id}/measurements/water", water)
-    r.add_post("/api/devices/{device_id}/regenerate", regenerate)
-    r.add_post("/api/devices/{device_id}/realtime/enter", realtime_enter)
-    r.add_post("/api/devices/{device_id}/realtime/refresh", realtime_refresh)
-    r.add_post("/api/devices/{device_id}/realtime/leave", realtime_leave)
+    r.add_get("/api/devices/{device_id:.+}/", device)
+    r.add_get("/api/devices/{device_id:.+}/parameters", parameters)
+    r.add_patch("/api/devices/{device_id:.+}/parameters", patch_parameters)
+    r.add_get("/api/devices/{device_id:.+}/measurements/salt", salt)
+    r.add_get("/api/devices/{device_id:.+}/measurements/water", water)
+    r.add_post("/api/devices/{device_id:.+}/regenerate", regenerate)
+    r.add_post("/api/devices/{device_id:.+}/realtime/enter", realtime_enter)
+    r.add_post("/api/devices/{device_id:.+}/realtime/refresh", realtime_refresh)
+    r.add_post("/api/devices/{device_id:.+}/realtime/leave", realtime_leave)
     r.add_get("/api/realtime/negotiate", negotiate)
     r.add_post("/client/negotiate", client_negotiate)
     r.add_get("/client/", client_ws)
