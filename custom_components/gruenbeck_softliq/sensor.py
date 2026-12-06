@@ -249,11 +249,7 @@ class LastLiveSensor(GruenbeckEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Available once data was fetched, also during a live fault."""
-        return self.coordinator.data is not None
+    always_available = True
 
     @property
     def native_value(self) -> datetime | None:

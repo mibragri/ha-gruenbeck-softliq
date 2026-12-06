@@ -12,6 +12,8 @@ class GruenbeckEntity(CoordinatorEntity[GruenbeckCoordinator]):
 
     _attr_has_entity_name = True
     live = False
+    # Connection diagnostics stay available, so that a fault is visible.
+    always_available = False
 
     def __init__(self, coordinator: GruenbeckCoordinator, key: str) -> None:
         """Name the entity by key and attach it to the softener's device."""
@@ -31,5 +33,7 @@ class GruenbeckEntity(CoordinatorEntity[GruenbeckCoordinator]):
 
     @property
     def available(self) -> bool:
-        """Live entities are unavailable while live values fail."""
+        """Diagnostics with always_available stay available; live entities are unavailable while live values fail."""
+        if self.always_available:
+            return True
         return super().available and (not self.live or self.coordinator.data.live_ok)
