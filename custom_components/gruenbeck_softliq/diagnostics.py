@@ -29,7 +29,15 @@ def _plain(value: Any) -> Any:
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> dict[str, Any]:
     coordinator = entry.runtime_data
     data = coordinator.data
-    secrets = [data.device.serial, data.device.id, entry.data.get(CONF_USERNAME, "")]
+    tokens = entry.data.get(CONF_TOKENS) or {}
+    secrets = [
+        data.device.serial,
+        data.device.id,
+        entry.data.get(CONF_USERNAME, ""),
+        entry.data.get(CONF_PASSWORD, ""),
+        str(tokens.get("access_token") or ""),
+        str(tokens.get("refresh_token") or ""),
+    ]
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "device": redact(_plain(asdict(data.device)), secrets),
