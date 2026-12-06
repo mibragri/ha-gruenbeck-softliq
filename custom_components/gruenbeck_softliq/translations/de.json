@@ -12,15 +12,31 @@
       "credentials": {
         "title": "Grünbeck-Konto",
         "description": "Das Konto, mit dem du die Grünbeck-App nutzt.",
-        "data": {"username": "E-Mail-Adresse", "password": "Passwort"}
+        "data": {"username": "E-Mail-Adresse", "password": "Passwort"},
+        "data_description": {
+          "username": "Die E-Mail-Adresse, mit der du dich in der Grünbeck-App anmeldest.",
+          "password": "Das Passwort dieses Kontos. Es geht nur an den Anmeldedienst von Grünbeck."
+        }
       },
-      "device": {"title": "Enthärtungsanlage wählen", "data": {"device_id": "Anlage"}},
+      "device": {
+        "title": "Enthärtungsanlage wählen",
+        "data": {"device_id": "Anlage"},
+        "data_description": {"device_id": "Das Konto hat mehr als eine Anlage. Jede wird als eigener Eintrag hinzugefügt."}
+      },
       "reauth_confirm": {
         "title": "Erneut anmelden",
         "description": "Grünbeck akzeptiert die gespeicherte Anmeldung für {username} nicht mehr. Gib das aktuelle Passwort ein.",
-        "data": {"password": "Passwort"}
+        "data": {"password": "Passwort"},
+        "data_description": {"password": "Das aktuelle Passwort des Grünbeck-Kontos."}
       },
-      "reconfigure": {"title": "Kontodaten ändern", "data": {"username": "E-Mail-Adresse", "password": "Passwort"}}
+      "reconfigure": {
+        "title": "Kontodaten ändern",
+        "data": {"username": "E-Mail-Adresse", "password": "Passwort"},
+        "data_description": {
+          "username": "Die E-Mail-Adresse des Grünbeck-Kontos. Es muss diese Anlage enthalten.",
+          "password": "Das Passwort dieses Kontos."
+        }
+      }
     },
     "error": {
       "invalid_auth": "Grünbeck hat E-Mail-Adresse oder Passwort abgelehnt.",
