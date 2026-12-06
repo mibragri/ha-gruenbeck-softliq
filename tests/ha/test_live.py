@@ -187,3 +187,15 @@ async def test_request_just_before_session_end_is_kept(hass, freezer, setup_inte
     await hass.async_block_till_done(wait_background_tasks=True)  # session ends first
     await advance(hass, freezer, 2)
     assert client.calls.count("live") == 2
+
+
+async def test_unload_during_live_session_leaves_the_device(hass, freezer, setup_integration, client):
+    """realtime/leave must run while the entry's HTTP session is still attached."""
+    client.live_gate = asyncio.Event()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()  # session started, blocked on the gate
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    await hass.async_block_till_done()
+    assert "leave" in client.calls
+    assert "leave_skipped" not in client.calls
