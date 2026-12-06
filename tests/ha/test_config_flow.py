@@ -1,6 +1,6 @@
 """Setup, credential takeover from gruenbeck_cloud, reauth and reconfigure."""
 from dataclasses import replace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -37,16 +37,20 @@ async def test_credentials_flow(hass, client):
 
 
 async def test_takeover_copies_old_credentials(hass, client):
-    MockConfigEntry(domain=OLD_DOMAIN, data={CONF_USERNAME: "old@example.invalid", CONF_PASSWORD: "old-secret", "device_id": "x"}).add_to_hass(hass)
-    result = await start(hass)
-    assert result["type"] is FlowResultType.MENU
+    old = MockConfigEntry(domain=OLD_DOMAIN, data={CONF_USERNAME: "old@example.invalid", CONF_PASSWORD: "old-secret", "device_id": "x"})
+    old.add_to_hass(hass)
+    before = dict(old.data)
     validate = AsyncMock(return_value=[client.device_data])
     with patch(VALIDATE, validate):
+        result = await start(hass)
+        assert result["type"] is FlowResultType.MENU
+        validate.assert_not_awaited()
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "takeover"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_USERNAME] == "old@example.invalid"
     assert result["data"][CONF_PASSWORD] == "old-secret"
     assert validate.await_args.args[1:] == ("old@example.invalid", "old-secret")
+    assert dict(old.data) == before
 
 
 async def test_takeover_with_rejected_credentials_asks(hass):
@@ -110,11 +114,13 @@ async def test_reauth(hass, entry, client):
 
 async def test_reauth_wrong_account(hass, entry, client):
     entry.add_to_hass(hass)
+    before = dict(entry.data)
     result = await entry.start_reauth_flow(hass)
     other = replace(client.device_data, id="dev-9999")
     with patch(VALIDATE, AsyncMock(return_value=[other])):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSWORD: "x"})
     assert result["reason"] == "wrong_account"
+    assert dict(entry.data) == before
 
 
 async def test_reconfigure(hass, entry, client):
@@ -124,3 +130,42 @@ async def test_reconfigure(hass, entry, client):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_USERNAME: "new@example.invalid", CONF_PASSWORD: "p"})
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_USERNAME] == "new@example.invalid"
+    assert entry.data[CONF_TOKENS] is None
+
+
+async def test_reconfigure_wrong_account(hass, entry, client):
+    entry.add_to_hass(hass)
+    before = dict(entry.data)
+    result = await entry.start_reconfigure_flow(hass)
+    other = replace(client.device_data, id="dev-9999")
+    with patch(VALIDATE, AsyncMock(return_value=[other])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["reason"] == "wrong_account"
+    assert dict(entry.data) == before
+
+
+async def test_validate_account_closes_session(hass, client):
+    from custom_components.gruenbeck_softliq.config_flow import validate_account
+
+    session = MagicMock(close=AsyncMock())
+    fake = MagicMock()
+    fake.devices = AsyncMock(return_value=[client.device_data])
+    with patch("custom_components.gruenbeck_softliq.config_flow.create_session", return_value=session), patch(
+        "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient", return_value=fake
+    ):
+        assert await validate_account(hass, "u", "p") == [client.device_data]
+    session.close.assert_awaited_once()
+
+
+async def test_validate_account_closes_session_on_error(hass):
+    from custom_components.gruenbeck_softliq.config_flow import validate_account
+
+    session = MagicMock(close=AsyncMock())
+    fake = MagicMock()
+    fake.devices = AsyncMock(side_effect=AuthError("x"))
+    with patch("custom_components.gruenbeck_softliq.config_flow.create_session", return_value=session), patch(
+        "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient", return_value=fake
+    ):
+        with pytest.raises(AuthError):
+            await validate_account(hass, "u", "p")
+    session.close.assert_awaited_once()
