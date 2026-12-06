@@ -40,6 +40,7 @@ class FakeState:
     require_cookie: bool = True
     login_page_ok: bool = True
     refresh_ok: bool = True
+    token_error_status: int | None = None
     realtime_enter_status: int = 200
     rate_limit_next: int = 0
     patch_mismatch: bool = False
@@ -136,6 +137,8 @@ async def confirmed(request: web.Request) -> web.Response:
 async def token(request: web.Request) -> web.Response:
     state = _state(request)
     form = await request.post()
+    if state.token_error_status is not None:
+        return web.json_response({"error": "server"}, status=state.token_error_status)
     grant = form.get("grant_type")
     if grant == "authorization_code":
         verifier = str(form.get("code_verifier", ""))

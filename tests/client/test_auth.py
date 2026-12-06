@@ -1,6 +1,7 @@
 """Sign-in (B2C with PKCE), refresh, fallback to sign-in, error mapping."""
 import base64
 import hashlib
+import logging
 import time
 
 import pytest
@@ -8,7 +9,7 @@ from yarl import URL
 
 from custom_components.gruenbeck_softliq.client.auth import Auth, TokenSet, extract_code, parse_settings, pkce_pair
 from custom_components.gruenbeck_softliq.client.const import PRODUCTION
-from custom_components.gruenbeck_softliq.client.errors import AuthError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.client.errors import AuthError, CloudResponseError, LoginPageChangedError
 from custom_components.gruenbeck_softliq.client.transport import Transport
 from tests.fake_cloud import TENANT
 
@@ -122,3 +123,48 @@ async def test_invalidate_forces_refresh(session, endpoints, state):
     await auth.access_token()
     auth.invalidate()
     assert await auth.access_token() == "access-2"
+
+
+@pytest.mark.parametrize("tenant", ["@evil.example/x", "//evil.example/x", "/t/../a b", "t/P", ""])
+def test_parse_settings_rejects_foreign_tenant(tenant):
+    html = 'var SETTINGS = {"csrf":"c","transId":"t","sanitizerPolicy":sanitize,"hosts":{"tenant":"%s","policy":"P"}};\n' % tenant
+    with pytest.raises(LoginPageChangedError):
+        parse_settings(html)
+
+
+@pytest.mark.parametrize("tenant", ["@evil.example/x", "//evil.example/x"])
+def test_from_dict_rejects_foreign_tenant(tenant):
+    data = {"access_token": "a", "refresh_token": "r", "expires_on": 1.0, "tenant": tenant}
+    assert TokenSet.from_dict(data) is None
+
+
+def test_tokenset_repr_hides_secrets():
+    text = repr(TokenSet("SECRET-A", "SECRET-R", 1.0, "/t/P"))
+    assert "SECRET-A" not in text
+    assert "SECRET-R" not in text
+
+
+async def test_server_error_on_refresh_does_not_resend_password(session, endpoints, state):
+    state.token_error_status = 503
+    tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
+    with pytest.raises(CloudResponseError):
+        await make_auth(session, endpoints, state, tokens=tokens).access_token()
+    assert ("POST", f"{TENANT}/SelfAsserted") not in state.calls
+
+
+async def test_non_json_rejection_on_refresh_is_auth_error(session, endpoints, state):
+    state.refresh_ok = False
+    tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
+    auth = make_auth(session, endpoints, state, tokens=tokens)
+    with pytest.raises(AuthError):
+        await auth._refresh()
+
+
+async def test_logs_hold_no_secrets(session, endpoints, state, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.gruenbeck_softliq")
+    auth = make_auth(session, endpoints, state)
+    await auth.access_token()
+    auth.invalidate()
+    assert await auth.access_token() == "access-2"
+    for secret in (state.password, state.username, "access-1", "refresh-1"):
+        assert secret not in caplog.text
