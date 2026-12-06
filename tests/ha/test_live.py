@@ -217,3 +217,15 @@ async def test_live_restarts_after_sign_in_stop_when_rest_recovers(hass, freezer
     await coordinator.async_refresh()  # restarted only once
     await advance(hass, freezer, 11)
     assert client.calls.count("live") == 2
+
+
+async def test_stale_flow_from_an_earlier_session_does_not_keep_repeating(hass, freezer, setup_integration, client):
+    """Only the session that just ended decides about a quick repeat, not values merged from before."""
+    client.realtime["mflow1"] = 0.6
+    await advance(hass, freezer, 11)
+    del client.realtime["mflow1"]  # the next session reports no flow value at all
+    await advance(hass, freezer, 2)
+    assert client.calls.count("live") == 2
+    assert setup_integration.runtime_data.data.realtime["mflow1"] == 0.6  # still shown from before
+    await advance(hass, freezer, 2)
+    assert client.calls.count("live") == 2

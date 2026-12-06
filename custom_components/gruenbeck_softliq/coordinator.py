@@ -197,6 +197,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         if self.data is None:
             self._schedule_live(LIVE_INTERVAL_S)
             return
+        values: dict[str, Any] = {}
         try:
             values = await self.client.live(self.device_id, self.data.device.serial, LIVE_DURATION_S)
         except Exception as err:  # noqa: BLE001 - keep the loop alive, fail loudly
@@ -222,7 +223,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             self._live_again = False
             self._schedule_live(LIVE_ACTIVE_DELAY_S)
         elif self._live_unsub is None:
-            self._schedule_live(next_live_delay(self.data.live_ok, self.data.realtime))
+            # Only this session's values: merged older ones (e.g. a stale flow) must not keep 1 s repeats going.
+            self._schedule_live(next_live_delay(self.data.live_ok, values))
         # else: a session was requested while this one ran and its timer is pending; keep it.
 
     @callback
