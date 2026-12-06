@@ -136,3 +136,12 @@ async def test_regenerate_errors_are_translated(hass, setup_integration, client,
         await hass.services.async_call("button", "press", {"entity_id": eid}, blocking=True)
     assert (raised.value.translation_domain, raised.value.translation_key) == (DOMAIN, key)
     assert reauth.called is (key == "sign_in_required")
+
+
+async def test_switch_turn_on(hass, setup_integration, client):
+    sw = entity_id(hass, "switch", "buzzer")
+    client.params["pbuzzer"] = False
+    await setup_integration.runtime_data.async_refresh()
+    await hass.services.async_call("switch", "turn_on", {"entity_id": sw}, blocking=True)
+    assert client.written[-1] == {"pbuzzer": True}
+    assert hass.states.get(sw).state == "on"

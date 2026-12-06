@@ -3,6 +3,8 @@ from dataclasses import replace
 import logging
 from datetime import UTC, datetime, timedelta
 
+from unittest.mock import patch
+
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError, DeviceError, LoginPageChangedError
@@ -110,3 +112,26 @@ async def test_new_firmware_version_reaches_the_device_registry(hass, setup_inte
     await setup_integration.runtime_data.async_refresh()
     device = registry.async_get(device.id)
     assert (device.sw_version, device.hw_version) == ("99.1", "hw-9")
+
+
+async def test_history_sign_in_failure_needs_reauth(hass, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    coordinator._history_fetched = None
+    client.history_error = AuthError("rejected")
+    await coordinator.async_refresh()
+    assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+
+
+async def test_errors_present_at_setup_fire_no_event(hass, entry, client):
+    """Only errors that appear after setup are news; the ones already there are not fired again."""
+    events = async_capture_events(hass, EVENT_ERROR)
+    old = DeviceError(code=5, message="Old", description="", type="warning", resolved=False, date=datetime(2029, 1, 1, tzinfo=UTC))
+    client.device_data = replace(client.device_data, errors=(old,), has_error=True)
+    entry.add_to_hass(hass)
+    with patch("custom_components.gruenbeck_softliq._create_client", return_value=client):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert events == []
+    assert await hass.config_entries.async_unload(entry.entry_id)

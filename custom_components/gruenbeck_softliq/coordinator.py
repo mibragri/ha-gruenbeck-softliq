@@ -31,7 +31,6 @@ from .schedule import (
     LIVE_ACTIVE_DELAY_S,
     LIVE_DURATION_S,
     LIVE_FIRST_DELAY_S,
-    LIVE_INTERVAL_S,
     REST_INTERVAL_S,
     backoff_interval,
     history_due,
@@ -123,10 +122,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         if versions == (old.software_version, old.hardware_version):
             return
         registry = dr.async_get(self.hass)
-        # Not async_get_device: deprecated (an error in HA 2026.10 tests). This lookup is long-standing.
+        # The entry's only device is this softener. Not async_get_device: deprecated (an error in HA 2026.10 tests).
         for entry in dr.async_entries_for_config_entry(registry, self.config_entry.entry_id):
-            if (DOMAIN, new.id) in entry.identifiers:
-                registry.async_update_device(entry.id, sw_version=versions[0], hw_version=versions[1])
+            registry.async_update_device(entry.id, sw_version=versions[0], hw_version=versions[1])
 
     async def _fetch_history(self) -> tuple[tuple[DailyUsage, ...] | None, tuple[DailyUsage, ...] | None]:
         """Hourly history; a failure keeps the previous values and is retried an hour later."""
@@ -199,9 +197,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @callback
     def _live_due(self, _now: datetime) -> None:
-        self._live_unsub = None
-        if self._shutdown:
-            return
+        self._live_unsub = None  # shutdown cancels this timer, so it never fires after shutdown
         if self._live_task is not None and not self._live_task.done():
             self._live_again = True  # a session is running; follow up when it ends
             return
@@ -210,9 +206,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         )
 
     async def _run_live(self) -> None:
-        if self.data is None:
-            self._schedule_live(LIVE_INTERVAL_S)
-            return
+        # Live starts only after the first refresh succeeded, so self.data is set.
         values: dict[str, Any] = {}
         try:
             values = await self.client.live(self.device_id, self.data.device.serial, LIVE_DURATION_S)
@@ -235,8 +229,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                     _LOGGER.debug("Unexpected error in live session: %s", type(err).__name__)
                 self._live_failed(f"unexpected {type(err).__name__}")
         else:
-            if self._shutdown:
-                return
+            # Shutdown cancels this task, so a result never arrives after it.
             self._live_succeeded(values)
         if self._live_again:
             self._live_again = False

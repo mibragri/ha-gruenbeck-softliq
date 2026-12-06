@@ -233,3 +233,21 @@ async def test_validate_account_reports_tokens(hass, client):
     ) as factory:
         await validate_account(hass, "u", "p", on_tokens=saved.append)
     assert factory.call_args.kwargs["on_tokens"] == saved.append
+
+
+async def test_takeover_when_the_old_entry_is_gone(hass):
+    old = MockConfigEntry(domain=OLD_DOMAIN, data={CONF_USERNAME: "old@example.invalid", CONF_PASSWORD: "old-secret"})
+    old.add_to_hass(hass)
+    result = await start(hass)
+    assert result["type"] is FlowResultType.MENU
+    await hass.config_entries.async_remove(old.entry_id)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "takeover"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "old_integration_gone"
+
+
+async def test_reconfigure_shows_sign_in_errors(hass, entry):
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    with patch(VALIDATE, AsyncMock(side_effect=AuthError("x"))):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["step_id"] == "reconfigure" and result["errors"] == {"base": "invalid_auth"}
