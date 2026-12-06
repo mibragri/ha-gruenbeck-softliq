@@ -1,0 +1,15 @@
+{
+  "pdlstauto": true, "pbuzzer": false, "pallowpushnotification": true, "pallowemail": false,
+  "phunit": 1, "prawhard": 20, "psetsoft": 5,
+  "pmode": 2, "pmodemo": 1, "pmodetu": 1, "pmodewe": 1, "pmodeth": 1, "pmodefr": 1, "pmodesa": 2, "pmodesu": 2,
+  "pregmode": 0,
+  "pregmo1": "02:00", "pregmo2": "--:--", "pregmo3": "--:--",
+  "pregtu1": "02:00", "pregtu2": "--:--", "pregtu3": "--:--",
+  "pregwe1": "02:00", "pregwe2": "--:--", "pregwe3": "--:--",
+  "pregth1": "02:00", "pregth2": "--:--", "pregth3": "--:--",
+  "pregfr1": "02:00", "pregfr2": "--:--", "pregfr3": "--:--",
+  "pregsa1": "02:00", "pregsa2": "--:--", "pregsa3": "--:--",
+  "pregsu1": "02:00", "pregsu2": "--:--", "pregsu3": "--:--",
+  "pmaintint": 365,
+  "pname": "Installer Example", "ptelnr": "000000", "pmailadress": "installer@example.invalid"
+}
