@@ -25,7 +25,7 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 0
-    _attr_native_max_value = 100
+    _attr_native_max_value = 1000  # ppm needs more than 100
     _attr_native_step = 1
 
     def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str) -> None:
