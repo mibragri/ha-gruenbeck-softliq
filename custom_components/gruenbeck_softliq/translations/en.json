@@ -31,7 +31,7 @@
     "error": {
       "invalid_auth": "Grünbeck rejected the email address or password.",
       "cannot_connect": "The Grünbeck cloud could not be reached.",
-      "login_page_changed": "The Grünbeck sign-in page has changed. This integration needs an update.",
+      "login_page_changed": "Grünbeck did not show the expected sign-in page. Either the sign-in is blocked for now (too many attempts), then try again later, or the page has changed and this integration needs an update.",
       "no_devices": "No softener was found in this account.",
       "unknown": "Unexpected error, see the log."
     },

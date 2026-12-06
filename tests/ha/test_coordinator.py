@@ -38,11 +38,14 @@ async def test_backoff_and_recovery(hass, setup_integration, client):
     assert coordinator.last_update_success
 
 
-async def test_login_page_changed_message(hass, setup_integration, client):
+async def test_login_page_changed_needs_reauth(hass, setup_integration, client):
+    """A changed page or a lockout/captcha answer: no automatic password retries (R13)."""
     coordinator = setup_integration.runtime_data
-    client.error = LoginPageChangedError("SETTINGS block not found")
+    client.error = LoginPageChangedError("sign-in answer is not JSON")
     await coordinator.async_refresh()
-    assert "login page structure changed" in str(coordinator.last_exception)
+    assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+    assert "login page structure changed or sign-in blocked" in str(coordinator.last_exception)
+    assert any(flow["context"]["source"] == "reauth" for flow in hass.config_entries.flow.async_progress())
 
 
 async def test_auth_error_needs_reauth(hass, setup_integration, client):

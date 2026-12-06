@@ -87,9 +87,10 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         except AuthError as err:
             raise ConfigEntryAuthFailed("Grünbeck sign-in required") from err
         except LoginPageChangedError as err:
-            self._repair_since = None
-            self._set_backoff(failed=True)
-            raise UpdateFailed(f"Grünbeck login page structure changed, the integration needs an update ({err})") from err
+            # Also a lockout or captcha page: retrying would re-send the password, so ask the user (R13).
+            raise ConfigEntryAuthFailed(
+                "Grünbeck login page structure changed or sign-in blocked, sign in again or update the integration"
+            ) from err
         except GruenbeckError as err:
             self._repair_since = None
             self._set_backoff(failed=True)
@@ -177,7 +178,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         except Exception as err:  # noqa: BLE001 - keep the loop alive, fail loudly
             if self._shutdown:
                 return  # unloading: the detached session may raise instead of the cancellation
-            if isinstance(err, AuthError):
+            if isinstance(err, (AuthError, LoginPageChangedError)):  # no automatic password retries (R13)
                 self._publish(replace(self.data, live_ok=False))
                 self.config_entry.async_start_reauth(self.hass)
                 return
@@ -240,7 +241,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         """Write parameters; the state changes only after the device confirms them."""
         try:
             confirmed = await self.client.set_parameters(self.device_id, changes)
-        except AuthError as err:
+        except (AuthError, LoginPageChangedError) as err:
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError("Grünbeck sign-in required") from err
         except WriteError as err:
@@ -255,7 +256,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
     async def async_regenerate(self) -> None:
         try:
             await self.client.regenerate(self.device_id)
-        except AuthError as err:
+        except (AuthError, LoginPageChangedError) as err:
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError("Grünbeck sign-in required") from err
         except GruenbeckError as err:

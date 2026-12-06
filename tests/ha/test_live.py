@@ -1,11 +1,19 @@
 """Live sessions: first run, fault handling, repair after 3 h, active repetition, REST timer unaffected."""
 import asyncio
 from datetime import timedelta
+
+import pytest
 from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError, LiveStartError
+from custom_components.gruenbeck_softliq.client import (
+    AuthError,
+    CloudConnectionError,
+    CloudResponseError,
+    LiveStartError,
+    LoginPageChangedError,
+)
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
 
@@ -82,10 +90,11 @@ async def test_requested_session_does_not_overlap(hass, freezer, setup_integrati
     assert client.calls.count("live") == 2
 
 
-async def test_auth_error_marks_live_down_and_stops(hass, freezer, setup_integration, client):
+@pytest.mark.parametrize("error", [AuthError("rejected"), LoginPageChangedError("sign-in answer is not JSON")])
+async def test_auth_error_marks_live_down_and_stops(hass, freezer, setup_integration, client, error):
     await advance(hass, freezer, 11)
     assert setup_integration.runtime_data.data.live_ok
-    client.live_error = AuthError("rejected")
+    client.live_error = error
     with patch.object(setup_integration, "async_start_reauth") as reauth:
         await advance(hass, freezer, 301)
     reauth.assert_called_once()
