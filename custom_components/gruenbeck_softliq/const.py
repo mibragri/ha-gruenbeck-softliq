@@ -18,6 +18,8 @@ def live_fault_issue_id(entry_id: str) -> str:
 OPERATION_MODES: Final = {1: "eco", 2: "comfort", 3: "power", 4: "individual"}
 REGENERATION_MODES: Final = {0: "automatic", 1: "fixed"}
 HARDNESS_UNITS: Final = {1: "°dH", 2: "°fH", 3: "°e", 4: "mol/m³", 5: "ppm"}
+
+
 HARDNESS_UNIT_OPTIONS: Final = {1: "dh", 2: "fh", 3: "e", 4: "mol_m3", 5: "ppm"}
 REGENERATION_STEPS: Final = {
     0: "inactive",
@@ -29,3 +31,8 @@ REGENERATION_STEPS: Final = {
     60: "washing_out",
 }
 WEEKDAYS: Final = ("mo", "tu", "we", "th", "fr", "sa", "su")
+
+
+def hardness_unit(code: int | None) -> str | None:
+    """Unit symbol of a hardness unit code; a missing code is °dH."""
+    return HARDNESS_UNITS.get(code or 1)

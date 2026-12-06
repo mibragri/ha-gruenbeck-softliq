@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import GruenbeckConfigEntry
-from .const import HARDNESS_UNITS
+from .const import hardness_unit
 from .coordinator import GruenbeckCoordinator
 from .entity import GruenbeckEntity
 
@@ -65,7 +65,7 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
     @property
     def native_unit_of_measurement(self) -> str | None:
         """The device's hardness unit."""
-        return HARDNESS_UNITS.get(self.coordinator.data.parameters.get("phunit") or 1)
+        return hardness_unit(self.coordinator.data.parameters.get("phunit"))
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the setting."""
