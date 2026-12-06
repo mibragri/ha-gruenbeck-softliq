@@ -5,6 +5,7 @@ Nothing leaves Home Assistant, and the password is never shown or pre-filled.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 import logging
 from typing import Any
 
@@ -15,18 +16,20 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from . import create_session
-from .client import AuthError, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice
+from .client import AuthError, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice, TokenSet
 from .const import CONF_DEVICE_ID, CONF_TOKENS, DOMAIN, OLD_DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 CREDENTIALS_SCHEMA = vol.Schema({vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWORD): str})
 
 
-async def validate_account(hass: HomeAssistant, username: str, password: str) -> list[SoftenerDevice]:
-    """Sign in once and list the softeners of the account."""
+async def validate_account(
+    hass: HomeAssistant, username: str, password: str, *, on_tokens: Callable[[TokenSet], None] | None = None
+) -> list[SoftenerDevice]:
+    """Sign in once and list the softeners of the account; on_tokens receives the tokens of that sign-in."""
     session = create_session(hass, auto_cleanup=False)
     try:
-        return await GruenbeckClient(session, username, password).devices()
+        return await GruenbeckClient(session, username, password, on_tokens=on_tokens).devices()
     finally:
         session.detach()
 
@@ -38,6 +41,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         self._username = ""
         self._password = ""
         self._devices: list[SoftenerDevice] = []
+        self._tokens: dict[str, Any] | None = None  # kept in the entry, so setup needs no second sign-in
 
     def _old_entries(self) -> list[ConfigEntry]:
         return [
@@ -46,8 +50,9 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         ]
 
     async def _try_login(self, username: str, password: str) -> dict[str, str]:
+        tokens: list[TokenSet] = []
         try:
-            devices = await validate_account(self.hass, username, password)
+            devices = await validate_account(self.hass, username, password, on_tokens=tokens.append)
         except AuthError:
             return {"base": "invalid_auth"}
         except LoginPageChangedError:
@@ -60,6 +65,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         if not devices:
             return {"base": "no_devices"}
         self._username, self._password, self._devices = username, password, devices
+        self._tokens = tokens[-1].as_dict() if tokens else None
         return {}
 
     def _credentials_form(self, errors: dict[str, str], username: str = "") -> ConfigFlowResult:
@@ -108,7 +114,12 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
             title=device.name,
-            data={CONF_USERNAME: self._username, CONF_PASSWORD: self._password, CONF_DEVICE_ID: device.id},
+            data={
+                CONF_USERNAME: self._username,
+                CONF_PASSWORD: self._password,
+                CONF_DEVICE_ID: device.id,
+                CONF_TOKENS: self._tokens,
+            },
         )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
@@ -123,7 +134,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
                 if entry.unique_id not in {d.id for d in self._devices}:
                     return self.async_abort(reason="wrong_account")
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD], CONF_TOKENS: None}
+                    entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD], CONF_TOKENS: self._tokens}
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -142,7 +153,11 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason="wrong_account")
                 return self.async_update_reload_and_abort(
                     entry,
-                    data_updates={CONF_USERNAME: user_input[CONF_USERNAME], CONF_PASSWORD: user_input[CONF_PASSWORD], CONF_TOKENS: None},
+                    data_updates={
+                        CONF_USERNAME: user_input[CONF_USERNAME],
+                        CONF_PASSWORD: user_input[CONF_PASSWORD],
+                        CONF_TOKENS: self._tokens,
+                    },
                 )
         return self.async_show_form(
             step_id="reconfigure",
