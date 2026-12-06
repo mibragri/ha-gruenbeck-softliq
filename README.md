@@ -4,6 +4,8 @@ A community integration for Grünbeck softliQ water softeners. It reads the soft
 
 ## Installation
 
+Requires Home Assistant 2026.3 or newer (the integration ships its own brand icon, which older versions do not read).
+
 1. In HACS, open **Custom repositories** and add `https://github.com/mibragri/ha-gruenbeck-softliq` as an **Integration**.
 2. Install "Grünbeck softliQ (unofficial)" and restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration** and choose "Grünbeck softliQ (unofficial)".
