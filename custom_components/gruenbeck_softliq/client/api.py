@@ -34,7 +34,11 @@ class Api:
         self._base = endpoints.api
         self.recent: deque[dict[str, Any]] = deque(maxlen=RECENT_RESPONSES)
 
-    async def _call(self, method: str, path: str, *, json_body: Any = None, ok: tuple[int, ...] = (200,)) -> Response:
+    async def _call(
+        self, method: str, path: str, *, device_id: str = "", json_body: Any = None, ok: tuple[int, ...] = (200,)
+    ) -> Response:
+        """device_id is the id inside path; errors and logs mask all of it, even when it contains "/"."""
+        secrets = (device_id,) if device_id else ()
         for attempt in (1, 2):
             token = await self._auth.access_token()
             try:
@@ -45,6 +49,7 @@ class Api:
                     headers={**API_HEADERS, "Authorization": f"Bearer {token}"},
                     json_body=json_body,
                     ok=(*ok, 401),
+                    secrets=secrets,
                 )
             except CloudResponseError as err:
                 self.recent.append({"method": method, "path": path, "status": err.status, "body": None})
@@ -54,7 +59,7 @@ class Api:
                 self._auth.invalidate()
                 continue
             if response.status == 401:
-                raise CloudResponseError(401, f"{method} {safe_path(self._base + path)} unauthorized after token refresh")
+                raise CloudResponseError(401, f"{method} {safe_path(self._base + path, secrets)} unauthorized after token refresh")
             return response
         raise AssertionError("unreachable")
 
@@ -69,26 +74,26 @@ class Api:
         ]
 
     async def device(self, device_id: str) -> SoftenerDevice:
-        device = SoftenerDevice.from_json((await self._call("GET", f"/api/devices/{device_id}/")).json())
+        device = SoftenerDevice.from_json((await self._call("GET", f"/api/devices/{device_id}/", device_id=device_id)).json())
         if device.id != device_id:
             raise CloudResponseError(200, "the cloud answered for a different device")
         return device
 
     async def parameters(self, device_id: str) -> dict[str, Any]:
-        data = (await self._call("GET", f"/api/devices/{device_id}/parameters")).json()
+        data = (await self._call("GET", f"/api/devices/{device_id}/parameters", device_id=device_id)).json()
         if not isinstance(data, dict):
             raise CloudResponseError(200, "parameters are not an object")
         return data
 
     async def salt_history(self, device_id: str) -> list[DailyUsage]:
-        return parse_history((await self._call("GET", f"/api/devices/{device_id}/measurements/salt")).json())
+        return parse_history((await self._call("GET", f"/api/devices/{device_id}/measurements/salt", device_id=device_id)).json())
 
     async def water_history(self, device_id: str) -> list[DailyUsage]:
-        return parse_history((await self._call("GET", f"/api/devices/{device_id}/measurements/water")).json())
+        return parse_history((await self._call("GET", f"/api/devices/{device_id}/measurements/water", device_id=device_id)).json())
 
     async def set_parameters(self, device_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         """Write and check that the answer reports every changed value."""
-        response = await self._call("PATCH", f"/api/devices/{device_id}/parameters", json_body=changes, ok=(200, 500))
+        response = await self._call("PATCH", f"/api/devices/{device_id}/parameters", device_id=device_id, json_body=changes, ok=(200, 500))
         body = _body(response.text)
         if response.status != 200 or not isinstance(body, dict) or "error" in body:
             error = body.get("error") if isinstance(body, dict) else None
@@ -100,18 +105,18 @@ class Api:
         return body
 
     async def regenerate(self, device_id: str) -> None:
-        await self._call("POST", f"/api/devices/{device_id}/regenerate", json_body={}, ok=(200, 202))
+        await self._call("POST", f"/api/devices/{device_id}/regenerate", device_id=device_id, json_body={}, ok=(200, 202))
 
     async def realtime_enter(self, device_id: str) -> None:
-        await self._call("POST", f"/api/devices/{device_id}/realtime/enter", ok=(200, 202))
+        await self._call("POST", f"/api/devices/{device_id}/realtime/enter", device_id=device_id, ok=(200, 202))
 
     async def realtime_refresh(self, device_id: str) -> dict[str, Any]:
-        response = await self._call("POST", f"/api/devices/{device_id}/realtime/refresh", ok=(200, 202))
+        response = await self._call("POST", f"/api/devices/{device_id}/realtime/refresh", device_id=device_id, ok=(200, 202))
         body = _body(response.text)
         return body if isinstance(body, dict) else {}
 
     async def realtime_leave(self, device_id: str) -> None:
-        await self._call("POST", f"/api/devices/{device_id}/realtime/leave", ok=(200, 202))
+        await self._call("POST", f"/api/devices/{device_id}/realtime/leave", device_id=device_id, ok=(200, 202))
 
     async def negotiate(self) -> str:
         """Access token for the live channel."""

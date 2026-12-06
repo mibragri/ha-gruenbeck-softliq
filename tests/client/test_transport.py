@@ -126,3 +126,4 @@ async def test_undecodable_body_raises(server, session):
 def test_safe_path():
     assert safe_path("https://h/api/devices/SN123/x?a=1") == "/api/devices/<device>/x"
     assert safe_path("https://h/api/other") == "/api/other"
+    assert safe_path("https://h/api/devices/softliQ.D/SN1/x", ("softliQ.D/SN1",)) == "/api/devices/<device>/x"

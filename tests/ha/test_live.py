@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.gruenbeck_softliq.client import AuthError, CloudResponseError
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
 
@@ -122,3 +122,10 @@ async def test_unload_during_live_session_stops_the_loop(hass, freezer, setup_in
     assert client.calls.count("live") == 1
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     assert "Live session failed" not in caplog.text
+
+
+async def test_live_warning_masks_device_id_and_serial(hass, freezer, setup_integration, client, caplog):
+    client.live_error = CloudConnectionError("handshake refused for dev-0001 / SN0000TEST")
+    await advance(hass, freezer, 11)
+    assert "Live session failed" in caplog.text
+    assert "dev-0001" not in caplog.text and "SN0000TEST" not in caplog.text
