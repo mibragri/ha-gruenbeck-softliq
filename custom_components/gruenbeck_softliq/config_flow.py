@@ -24,11 +24,11 @@ CREDENTIALS_SCHEMA = vol.Schema({vol.Required(CONF_USERNAME): str, vol.Required(
 
 async def validate_account(hass: HomeAssistant, username: str, password: str) -> list[SoftenerDevice]:
     """Sign in once and list the softeners of the account."""
-    session = create_session(hass)
+    session = create_session(hass, auto_cleanup=False)
     try:
         return await GruenbeckClient(session, username, password).devices()
     finally:
-        await session.close()
+        session.detach()
 
 
 class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
