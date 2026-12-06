@@ -60,8 +60,8 @@ def _create_client(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> Gruenbec
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> bool:
+    # The coordinator registers its own shutdown on unload; the live session is stopped in async_unload_entry.
     coordinator = GruenbeckCoordinator(hass, entry, _create_client(hass, entry))
-    entry.async_on_unload(coordinator.async_shutdown)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
