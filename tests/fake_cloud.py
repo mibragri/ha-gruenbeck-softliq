@@ -61,6 +61,10 @@ class FakeState:
     ws_reject: bool = False
     ws_silent: bool = False
     device_unavailable: bool = False  # every device path answers 503
+    authorize_status: int = 200  # e.g. 503: the sign-in page is down
+    self_asserted_status: int | None = None  # e.g. 429: answered instead of checking the password
+    confirmed_status: int = 302  # e.g. 200: an interstitial page instead of the redirect
+    token_text: str | None = None  # a non-JSON answer to the code exchange
 
     def issue_tokens(self) -> dict[str, Any]:
         self.token_counter += 1
@@ -107,6 +111,8 @@ async def record(request: web.Request, handler):
 async def authorize(request: web.Request) -> web.Response:
     state = _state(request)
     state.challenge = request.query.get("code_challenge", "")
+    if state.authorize_status != 200:
+        return web.Response(status=state.authorize_status, text="unavailable")
     if not state.login_page_ok:
         return web.Response(text="<html><body>maintenance</body></html>", content_type="text/html")
     settings = (
@@ -120,6 +126,8 @@ async def authorize(request: web.Request) -> web.Response:
 
 async def self_asserted(request: web.Request) -> web.Response:
     state = _state(request)
+    if state.self_asserted_status is not None:
+        return web.Response(status=state.self_asserted_status, headers={"Retry-After": "1"})
     if request.headers.get("X-CSRF-TOKEN") != CSRF:
         return web.Response(status=403)
     if state.require_cookie and "x-ms-cpim-trans" not in request.cookies:
@@ -131,6 +139,8 @@ async def self_asserted(request: web.Request) -> web.Response:
 
 
 async def confirmed(request: web.Request) -> web.Response:
+    if _state(request).confirmed_status != 302:
+        return web.Response(status=_state(request).confirmed_status, text="<html>accept the new terms</html>", content_type="text/html")
     body = (
         '<html><body>Object moved to <a href="msal5a83cc16-ffb1-42e9-9859-9fbf07f36df8%3a%2f%2fauth'
         f'%3fstate%3dfake%26code%3d{CODE}">here</a>.</body></html>'
@@ -144,6 +154,8 @@ async def token(request: web.Request) -> web.Response:
     if state.token_error_status is not None:
         return web.json_response({"error": "server"}, status=state.token_error_status)
     grant = form.get("grant_type")
+    if grant == "authorization_code" and state.token_text is not None:
+        return web.Response(text=state.token_text, content_type="text/html")
     if grant == "authorization_code":
         verifier = str(form.get("code_verifier", ""))
         expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")

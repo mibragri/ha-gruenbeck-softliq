@@ -92,8 +92,9 @@ class Transport:
         allow_redirects: bool = False,
         ok: tuple[int, ...] = (200,),
         secrets: Iterable[str] = (),
+        retry_429: bool = True,
     ) -> Response:
-        """Send one request; retry once after a 429; raise on any status not in ok.
+        """Send one request; retry once after a 429 (unless retry_429 is False); raise on any status not in ok.
 
         secrets are masked in the path used for logs and error messages (e.g. the device id).
         """
@@ -102,7 +103,7 @@ class Transport:
             for attempt in (1, 2):
                 response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
                 if response.status == 429:
-                    if attempt == 1:
+                    if attempt == 1 and retry_429:
                         await self._sleep(retry_after_seconds(response.headers))
                         continue
                     raise RateLimitedError(429, f"{method} {path} rate limited")

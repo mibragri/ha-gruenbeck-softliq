@@ -1,6 +1,9 @@
 """Sign-in to the Grünbeck cloud (Azure AD B2C, authorization code with PKCE) and token refresh.
 
 The password is sent in exactly one request: the B2C SelfAsserted form on the login host.
+Only a network error, or a failure before that request, may lead to an automatic new sign-in.
+Any other failure from that request on is a LoginPageChangedError and is kept: the same Auth
+raises it again instead of sending the password once more (R13).
 """
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 import uuid
 
 from .const import AUTHORIZE_PATH, CLIENT_ID, PRODUCTION, REDIRECT_URI, SCOPE, TOKEN_REFRESH_MARGIN_S, USER_AGENT_APP, Endpoints
-from .errors import AuthError, CloudResponseError, LoginPageChangedError
+from .errors import AuthError, CloudResponseError, GruenbeckError, LoginPageChangedError
 from .transport import Transport
 
 _LOGGER = logging.getLogger(__name__)
@@ -163,6 +166,7 @@ class Auth:
         self._on_tokens = on_tokens
         self._clock = clock
         self._lock = asyncio.Lock()
+        self._login_failure: GruenbeckError | None = None
 
     @property
     def tokens(self) -> TokenSet | None:
@@ -194,6 +198,16 @@ class Auth:
             return self._tokens.access_token
 
     async def _login(self) -> None:
+        """Sign in; a rejected or failed sign-in is remembered and raised again without contacting the cloud."""
+        if self._login_failure is not None:
+            raise type(self._login_failure)(str(self._login_failure))
+        try:
+            await self._sign_in()
+        except (AuthError, LoginPageChangedError) as err:
+            self._login_failure = err
+            raise
+
+    async def _sign_in(self) -> None:
         login = self._endpoints.login
         self._transport.session.cookie_jar.clear()
         verifier, challenge = pkce_pair()
@@ -205,6 +219,14 @@ class Auth:
         }
         page = await self._transport.request("GET", login + AUTHORIZE_PATH, params=params, headers=HTML_HEADERS)
         settings = parse_settings(page.text)
+        try:
+            await self._send_password(settings, verifier)
+        except CloudResponseError as err:
+            # The password has been sent: an automatic retry would send it again. Network errors pass.
+            raise LoginPageChangedError(f"sign-in step answered unexpectedly (HTTP {err.status})") from err
+
+    async def _send_password(self, settings: dict[str, str], verifier: str) -> None:
+        login = self._endpoints.login
         tenant = settings["tenant"]
         flow = {"tx": settings["trans_id"], "p": settings["policy"]}
         answer = await self._transport.request(
@@ -220,6 +242,7 @@ class Auth:
                 "Origin": login,
             },
             ok=(200, 400),
+            retry_429=False,
         )
         if _self_asserted_status(answer.text) != "200":
             raise AuthError("Grünbeck rejected the email address or password")
