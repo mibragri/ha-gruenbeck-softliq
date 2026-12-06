@@ -61,7 +61,7 @@ def test_device_without_id_raises():
 
 def test_history_sorted_and_tolerant():
     entries = parse_history(
-        load("salt.json") + [{"date": "bad", "value": 1}, {"value": 2}, "junk"]
+        [*load("salt.json"), {"date": "bad", "value": 1}, {"value": 2}, "junk"]
     )
     assert [(e.day.isoformat(), e.value) for e in entries] == [
         ("2029-12-30", 0.0),

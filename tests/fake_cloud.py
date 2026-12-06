@@ -139,8 +139,8 @@ async def authorize(request: web.Request) -> web.Response:
             text="<html><body>maintenance</body></html>", content_type="text/html"
         )
     settings = (
-        '{"csrf":"%s","transId":"StateProperties=fake","sanitizerPolicy":sanitize,'
-        '"hosts":{"tenant":"%s","policy":"%s"}}' % (CSRF, TENANT, POLICY)
+        f'{{"csrf":"{CSRF}","transId":"StateProperties=fake","sanitizerPolicy":sanitize,'
+        f'"hosts":{{"tenant":"{TENANT}","policy":"{POLICY}"}}}}'
     )
     resp = web.Response(
         text=f"<html><script>\nvar SETTINGS = {settings};\n</script></html>",
@@ -221,9 +221,9 @@ async def token(request: web.Request) -> web.Response:
 def _device_state(request: web.Request) -> FakeState:
     state = _state(request)
     if request.match_info["device_id"] != state.device["id"]:
-        raise web.HTTPNotFound()
+        raise web.HTTPNotFound
     if state.device_unavailable:
-        raise web.HTTPServiceUnavailable()
+        raise web.HTTPServiceUnavailable
     return state
 
 

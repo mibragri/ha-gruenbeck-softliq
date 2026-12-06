@@ -34,7 +34,7 @@ def _imports(path: Path) -> set[str]:
 
 
 def _guarded() -> list[Path]:
-    return sorted((ROOT / "client").glob("*.py")) + [ROOT / "schedule.py"]
+    return [*sorted((ROOT / "client").glob("*.py")), ROOT / "schedule.py"]
 
 
 def test_client_is_complete() -> None:

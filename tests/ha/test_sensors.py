@@ -6,6 +6,10 @@ from unittest.mock import patch
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.gruenbeck_softliq.client import (
+    CloudConnectionError,
+    CloudResponseError,
+)
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import entity_registry as er
@@ -60,11 +64,6 @@ async def test_error_sensor(hass, setup_integration):
 async def test_live_and_cloud_failures_are_told_apart(
     hass, freezer, setup_integration, client
 ):
-    from custom_components.gruenbeck_softliq.client import (
-        CloudConnectionError,
-        CloudResponseError,
-    )
-
     await go_live(hass, freezer)
     assert state_of(hass, "sensor", "salt_range").state == "60"
     client.live_error = CloudResponseError(500, "x")

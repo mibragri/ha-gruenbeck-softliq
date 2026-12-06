@@ -12,6 +12,7 @@ from custom_components.gruenbeck_softliq.client import (
     LoginPageChangedError,
     TokenSet,
 )
+from custom_components.gruenbeck_softliq.config_flow import validate_account
 from custom_components.gruenbeck_softliq.const import (
     CONF_DEVICE_ID,
     CONF_TOKENS,
@@ -211,8 +212,6 @@ async def test_reconfigure_wrong_account(hass, entry, client):
 
 
 async def test_validate_account_detaches_session(hass, client):
-    from custom_components.gruenbeck_softliq.config_flow import validate_account
-
     session = MagicMock(close=AsyncMock(), detach=MagicMock())
     fake = MagicMock()
     fake.devices = AsyncMock(return_value=[client.device_data])
@@ -232,8 +231,6 @@ async def test_validate_account_detaches_session(hass, client):
 
 
 async def test_validate_account_detaches_session_on_error(hass):
-    from custom_components.gruenbeck_softliq.config_flow import validate_account
-
     session = MagicMock(close=AsyncMock(), detach=MagicMock())
     fake = MagicMock()
     fake.devices = AsyncMock(side_effect=AuthError("x"))
@@ -246,9 +243,9 @@ async def test_validate_account_detaches_session_on_error(hass):
             "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient",
             return_value=fake,
         ),
+        pytest.raises(AuthError),
     ):
-        with pytest.raises(AuthError):
-            await validate_account(hass, "u", "p")
+        await validate_account(hass, "u", "p")
     session.detach.assert_called_once_with()
     session.close.assert_not_awaited()
 
@@ -315,8 +312,6 @@ async def test_reconfigure_keeps_new_tokens(hass, entry, client):
 
 
 async def test_validate_account_reports_tokens(hass, client):
-    from custom_components.gruenbeck_softliq.config_flow import validate_account
-
     session = MagicMock(detach=MagicMock())
     fake = MagicMock()
     fake.devices = AsyncMock(return_value=[client.device_data])

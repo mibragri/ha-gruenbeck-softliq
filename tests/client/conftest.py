@@ -11,7 +11,7 @@ from tests.fake_cloud import FakeState, make_app
 @pytest.fixture(autouse=True)
 def _allow_local_sockets(socket_enabled):
     """pytest-homeassistant-custom-component blocks sockets; the client tests need localhost."""
-    yield
+    return
 
 
 @pytest.fixture

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import aiohttp
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.gruenbeck_softliq import _create_client
+from custom_components.gruenbeck_softliq import _create_client, async_unload_entry
 from custom_components.gruenbeck_softliq.client import TokenSet
 from custom_components.gruenbeck_softliq.const import (
     CONF_DEVICE_ID,
@@ -85,8 +85,6 @@ async def test_tokens_of_the_old_account_are_ignored(hass):
 
 
 async def test_failed_platform_unload_keeps_live_running(hass, setup_integration):
-    from custom_components.gruenbeck_softliq import async_unload_entry
-
     coordinator = setup_integration.runtime_data
     with patch.object(
         hass.config_entries, "async_unload_platforms", return_value=False

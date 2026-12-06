@@ -9,6 +9,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.gruenbeck_softliq.client import (
     AuthError,
     CloudConnectionError,
+    LoginPageChangedError,
     WriteError,
 )
 from custom_components.gruenbeck_softliq.const import DOMAIN
@@ -119,8 +120,6 @@ async def test_regenerate_button_triggers_live(
 async def test_write_with_blocked_sign_in_starts_reauth(
     hass, setup_integration, client
 ):
-    from custom_components.gruenbeck_softliq.client import LoginPageChangedError
-
     eid = entity_id(hass, "select", "operation_mode")
     client.write_error = LoginPageChangedError("sign-in answer is not JSON")
     with (

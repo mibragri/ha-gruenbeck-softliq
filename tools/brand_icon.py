@@ -34,7 +34,7 @@ def _drop(cx=256, cy=300, r=96, tip=120):
         (cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a)))
         for a in range(-30, 211, 2)
     ]
-    return [(cx, tip)] + arc
+    return [(cx, tip), *arc]
 
 
 def render() -> Image.Image:
@@ -43,7 +43,8 @@ def render() -> Image.Image:
     for y in range(big):
         t = y / (big - 1)
         gradient.putpixel(
-            (0, y), tuple(round(a + (b - a) * t) for a, b in zip(TOP, BOTTOM))
+            (0, y),
+            tuple(round(a + (b - a) * t) for a, b in zip(TOP, BOTTOM, strict=False)),
         )
     gradient = gradient.resize((big, big))
     mask = Image.new("L", (big, big), 0)

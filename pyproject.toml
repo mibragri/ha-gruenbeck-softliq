@@ -13,7 +13,7 @@ skip_covered = false
 
 # Ruff: the lint rules of Home Assistant core (pyproject.toml of HA 2026.12), trimmed to what applies here.
 # Not taken over: the probatio-for-voluptuous ban (the minimum HA 2026.3 is not known to ship probatio)
-# and the core-only per-file rules. Tests are exempt from the docstring rules D1xx only.
+# and the core-only per-file rules. Tests are exempt from D1xx and SLF001 (see per-file-ignores).
 [tool.ruff]
 required-version = ">=0.17.5"
 target-version = "py314"
@@ -58,7 +58,8 @@ combine-as-imports = true
 split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D1", "PTH"]
+# Tests: no docstring duty, and they may look at internals (timers, flags) to check behaviour.
+"tests/**" = ["D1", "PTH", "SLF001"]
 "tools/*" = ["INP001", "T20"]
 
 [tool.ruff.lint.mccabe]
