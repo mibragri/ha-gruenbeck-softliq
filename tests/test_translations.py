@@ -32,3 +32,9 @@ def test_exception_keys_exist():
         used |= set(re.findall(r'translation_key="([a-z_]+)"', path.read_text(encoding="utf-8")))
     exceptions = load("strings.json")["exceptions"]
     assert used and used <= set(exceptions)
+
+
+def test_every_form_field_has_a_description():
+    steps = load("strings.json")["config"]["step"]
+    for step in steps.values():
+        assert set(step.get("data", {})) == set(step.get("data_description", {}))

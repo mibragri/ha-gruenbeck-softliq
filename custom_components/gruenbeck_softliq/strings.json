@@ -12,20 +12,30 @@
       "credentials": {
         "title": "Grünbeck account",
         "description": "The account you use in the Grünbeck app.",
-        "data": {"username": "Email address", "password": "Password"}
+        "data": {"username": "Email address", "password": "Password"},
+        "data_description": {
+          "username": "The email address you sign in with in the Grünbeck app.",
+          "password": "The password of that account. It is sent only to Grünbeck's sign-in service."
+        }
       },
       "device": {
         "title": "Choose the softener",
-        "data": {"device_id": "Softener"}
+        "data": {"device_id": "Softener"},
+        "data_description": {"device_id": "The account has more than one softener. Each one is added as its own entry."}
       },
       "reauth_confirm": {
         "title": "Sign in again",
         "description": "Grünbeck no longer accepts the stored sign-in for {username}. Enter the current password.",
-        "data": {"password": "Password"}
+        "data": {"password": "Password"},
+        "data_description": {"password": "The current password of the Grünbeck account."}
       },
       "reconfigure": {
         "title": "Change account details",
-        "data": {"username": "Email address", "password": "Password"}
+        "data": {"username": "Email address", "password": "Password"},
+        "data_description": {
+          "username": "The email address of the Grünbeck account. It must contain this softener.",
+          "password": "The password of that account."
+        }
       }
     },
     "error": {
