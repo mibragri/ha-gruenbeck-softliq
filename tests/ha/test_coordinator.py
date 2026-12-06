@@ -4,10 +4,11 @@ from datetime import UTC, datetime, timedelta
 
 from pytest_homeassistant_custom_component.common import async_capture_events
 
-from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, DeviceError, LoginPageChangedError
-from custom_components.gruenbeck_softliq.const import EVENT_ERROR
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, CloudResponseError, DeviceError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.const import DOMAIN, EVENT_ERROR
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import entity_registry as er
 
 
 async def test_setup_loads_data(hass, setup_integration, client):
@@ -65,3 +66,21 @@ async def test_new_error_fires_event(hass, setup_integration, client):
     await hass.async_block_till_done()
     assert len(events) == 1
     assert events[0].data["code"] == 7 and events[0].data["message"] == "Salt low"
+
+
+async def test_history_error_keeps_device_available(hass, setup_integration, client, caplog):
+    coordinator = setup_integration.runtime_data
+    before = coordinator.data.salt_history
+    client.history_error = CloudResponseError(404, "GET /api/devices/<device>/measurements/salt returned 404")
+    for _ in range(2):  # two hourly attempts, one warning
+        coordinator._history_fetched = None
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success
+        assert coordinator.data.salt_history == before
+    assert caplog.text.count("history") == 1
+    salt_last_day = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "dev-0001_salt_last_day")
+    assert hass.states.get(salt_last_day).state == "125.0"
+    client.history_error = None
+    coordinator._history_fetched = None
+    await coordinator.async_refresh()
+    assert client.calls.count("water_history") == 2
