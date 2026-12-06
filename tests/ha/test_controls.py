@@ -224,3 +224,11 @@ async def test_switch_turn_on(hass, setup_integration, client):
     )
     assert client.written[-1] == {"pbuzzer": True}
     assert hass.states.get(sw).state == "on"
+
+
+async def test_select_with_unreadable_value_is_unknown(hass, setup_integration, client):
+    eid = entity_id(hass, "select", "operation_mode")
+    client.params["pmode"] = "2"  # not the raw integer the mapping knows
+    await setup_integration.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "unknown"

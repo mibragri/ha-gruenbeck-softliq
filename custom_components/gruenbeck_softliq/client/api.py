@@ -39,7 +39,7 @@ def same_value(sent: Any, echoed: Any) -> bool:
         sent_time, echoed_time = parse_hhmm(sent), parse_hhmm(echoed)
         if sent_time is not None and echoed_time is not None:
             return sent_time == echoed_time
-    return sent == echoed
+    return bool(sent == echoed)
 
 
 class Api:

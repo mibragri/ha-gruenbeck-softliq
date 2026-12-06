@@ -117,7 +117,15 @@ class Transport:
         return response
 
     async def _send(
-        self, method, url, path, headers, params, data, json_body, allow_redirects
+        self,
+        method: str,
+        url: str,
+        path: str,
+        headers: Mapping[str, str] | None,
+        params: Mapping[str, str] | None,
+        data: Any,
+        json_body: Any,
+        allow_redirects: bool,
     ) -> Response:
         if self._last is not None:
             wait = self._min_gap - (self._clock() - self._last)
