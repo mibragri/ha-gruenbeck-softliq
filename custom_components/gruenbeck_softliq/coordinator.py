@@ -72,13 +72,14 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, client: GruenbeckClient
     ) -> None:
-        """Poll every 6 minutes; live sessions run on their own timer."""
+        """Poll every 6 minutes; live sessions run on their own timer. Entities update only on changes."""
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(seconds=REST_INTERVAL_S),
+            always_update=False,
         )
         self.client = client
         self.device_id: str = entry.data[CONF_DEVICE_ID]
@@ -300,6 +301,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
     @callback
     def _publish(self, data: SoftenerData) -> None:
         """Update entities without rescheduling REST polling (async_set_updated_data would)."""
+        if data == self.data:
+            return
         self.data = data
         self.async_update_listeners()
 
