@@ -65,6 +65,10 @@ class FakeState:
     self_asserted_status: int | None = None  # e.g. 429: answered instead of checking the password
     confirmed_status: int = 302  # e.g. 200: an interstitial page instead of the redirect
     token_text: str | None = None  # a non-JSON answer to the code exchange
+    overrides: dict[str, tuple[int, str]] = field(default_factory=dict)  # path -> (status, body), answered as is
+    handshake: str = "{}" + RS  # the live channel's answer to the handshake, plus any frames in the same message
+    close_after_handshake: bool = False
+    close_after_enter: bool = False
 
     def issue_tokens(self) -> dict[str, Any]:
         self.token_counter += 1
@@ -98,6 +102,9 @@ async def record(request: web.Request, handler):
         seen = seen or state.password in await request.text()
     if seen:
         state.password_seen_on.append(request.path)
+    if request.path in state.overrides:
+        status, text = state.overrides[request.path]
+        return web.Response(status=status, text=text, content_type="application/json")
     if request.path.startswith("/api/"):
         if state.rate_limit_next > 0:
             state.rate_limit_next -= 1
@@ -228,6 +235,9 @@ async def realtime_enter(request):
         for ws in list(state.sockets):
             if not ws.closed:
                 await ws.send_str(message)
+    if state.close_after_enter:
+        for ws in list(state.sockets):
+            await ws.close()
     return web.Response(status=202)
 
 
@@ -262,8 +272,12 @@ async def client_ws(request):
         await ws.close()
         return ws
     state.sockets.append(ws)
+    if state.close_after_handshake:
+        state.sockets.remove(ws)
+        await ws.close()
+        return ws
     if not state.ws_silent:
-        await ws.send_str("{}" + RS)
+        await ws.send_str(state.handshake)
     try:
         async for _msg in ws:
             pass

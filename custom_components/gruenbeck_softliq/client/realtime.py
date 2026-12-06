@@ -71,18 +71,16 @@ class LiveSession:
         self._margin = margin
 
     async def collect(self, device_id: str, serial: str, duration: float) -> dict[str, Any]:
-        budget = duration + self._margin
+        """Values pushed for this device during one session of about duration seconds, bounded by duration + margin."""
+        budget_end = asyncio.get_running_loop().time() + duration + self._margin
         try:
-            async with asyncio.timeout(budget) as scope:
-                return await self._collect(device_id, serial, duration, scope)
+            async with asyncio.timeout_at(budget_end):
+                return await self._collect(device_id, serial, duration, budget_end)
         except TimeoutError:
-            if scope.expired():
-                raise CloudConnectionError("live session exceeded its time budget") from None
-            raise
+            # Every inner wait has its own handling, so a TimeoutError here is the budget running out.
+            raise CloudConnectionError("live session exceeded its time budget") from None
 
-    async def _collect(
-        self, device_id: str, serial: str, duration: float, scope: asyncio.Timeout
-    ) -> dict[str, Any]:
+    async def _collect(self, device_id: str, serial: str, duration: float, budget_end: float) -> dict[str, Any]:
         ws_token = await self._api.negotiate()
         answer = await self._transport.request(
             "POST",
@@ -112,7 +110,7 @@ class LiveSession:
         entered = False
         try:
             await ws.send_str(WS_HANDSHAKE)
-            rest = await self._await_handshake(ws, self._remaining(scope))
+            rest = await self._await_handshake(ws, self._remaining(budget_end))
             found, closed = parse_frames(rest, serial)
             values.update(found)
             await self._api.realtime_enter(device_id)
@@ -144,9 +142,9 @@ class LiveSession:
             raise LiveNoDataError("the live session delivered no values")
         return values
 
-    def _remaining(self, scope: asyncio.Timeout) -> float:
-        when = scope.when()
-        return HANDSHAKE_TIMEOUT_S if when is None else max(0.0, min(HANDSHAKE_TIMEOUT_S, when - asyncio.get_running_loop().time()))
+    @staticmethod
+    def _remaining(budget_end: float) -> float:
+        return max(0.0, min(HANDSHAKE_TIMEOUT_S, budget_end - asyncio.get_running_loop().time()))
 
     async def _await_handshake(self, ws: aiohttp.ClientWebSocketResponse, timeout: float) -> str:
         """Wait for the handshake answer; return any frames that came in the same message."""

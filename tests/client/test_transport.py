@@ -4,7 +4,7 @@ from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
 from custom_components.gruenbeck_softliq.client.errors import CloudConnectionError, CloudResponseError, RateLimitedError
-from custom_components.gruenbeck_softliq.client.transport import Transport, retry_after_seconds, safe_path
+from custom_components.gruenbeck_softliq.client.transport import Response, Transport, retry_after_seconds, safe_path
 
 
 @pytest.fixture
@@ -162,3 +162,9 @@ async def test_large_body_below_the_cap_is_read_completely(server, session):
 async def test_body_uses_the_response_charset(server, session):
     response = await make(session, []).request("GET", str(server.make_url("/latin")))
     assert response.text == "Grünbeck"
+
+
+def test_empty_body_is_none_and_bad_json_raises():
+    assert Response(200, {}, "").json() is None
+    with pytest.raises(CloudResponseError, match="not JSON"):
+        Response(200, {}, "<html>").json()

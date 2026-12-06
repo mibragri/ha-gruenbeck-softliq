@@ -59,3 +59,22 @@ def test_small_parsers():
 def test_device_name_never_falls_back_to_the_serial():
     assert SoftenerDevice.from_json({"id": "x", "serialNumber": "SN9", "series": "softliQ.D"}).name == "softliQ.D"
     assert SoftenerDevice.from_json({"id": "x", "serialNumber": "SN9", "name": ""}).name == "softliQ"
+
+
+def test_unreadable_dates_and_times_become_none():
+    data = {
+        "id": "x",
+        "serialNumber": "SN9",
+        "timeZone": "Europe/Somewhere",  # not an offset: ignored
+        "nextRegeneration": "next tuesday",
+        "errors": [{"errorCode": 3, "date": "yesterday"}, {"errorCode": 4, "date": ""}],
+    }
+    device = SoftenerDevice.from_json(data)
+    assert device.next_regeneration is None
+    assert [e.date for e in device.errors] == [None, None]
+    assert parse_hhmm(None) is None
+
+
+def test_naive_next_regeneration_without_time_zone_stays_naive():
+    device = SoftenerDevice.from_json({"id": "x", "serialNumber": "SN9", "nextRegeneration": "2030-01-02T02:04:00"})
+    assert device.next_regeneration == datetime(2030, 1, 2, 2, 4)
