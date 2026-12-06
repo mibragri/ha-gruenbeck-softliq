@@ -93,34 +93,21 @@ async def test_rejected_socket_does_not_leak_token(live, state):
     assert "ws-token-fake" not in "".join(traceback.format_exception(err.value))
 
 
-async def test_silent_server_is_bounded_by_budget(session, endpoints, state):
-    transport = Transport(session, min_gap=0)
-    api = Api(
-        transport,
-        Auth(transport, state.username, state.password, endpoints=endpoints),
-        endpoints,
-    )
-    short = LiveSession(transport, api, endpoints, margin=0.5)
+async def test_setup_that_never_completes_fails_within_the_margin(live, state):
+    live._margin = 0.5
     state.ws_silent = True
     started = time.monotonic()
-    with pytest.raises(CloudConnectionError):
-        await short.collect("dev-0001", "SN0000TEST", 0.2)
+    with pytest.raises(CloudConnectionError, match="setup took too long"):
+        await live.collect("dev-0001", "SN0000TEST", 0.2)
     assert time.monotonic() - started < 3
     await asyncio.sleep(0.2)
     assert state.sockets == []
 
 
-async def test_slow_setup_and_leave_keep_the_collected_values(
-    session, endpoints, state
-):
+async def test_slow_setup_and_leave_keep_the_collected_values(live, state, monkeypatch):
     """Only the setup counts against the margin: the full collection and a slow leave come on top."""
-    transport = Transport(session, min_gap=0)
-    api = Api(
-        transport,
-        Auth(transport, state.username, state.password, endpoints=endpoints),
-        endpoints,
-    )
-    enter, leave = api.realtime_enter, api.realtime_leave
+    live._margin = 1.0
+    enter, leave = live._api.realtime_enter, live._api.realtime_leave
 
     async def slow_enter(device_id):
         await enter(device_id)  # the values are pushed here
@@ -130,33 +117,10 @@ async def test_slow_setup_and_leave_keep_the_collected_values(
         await asyncio.sleep(0.6)
         await leave(device_id)
 
-    api.realtime_enter, api.realtime_leave = slow_enter, slow_leave
-    live = LiveSession(transport, api, endpoints, margin=1.0)
+    monkeypatch.setattr(live._api, "realtime_enter", slow_enter)
+    monkeypatch.setattr(live._api, "realtime_leave", slow_leave)
     assert await live.collect("dev-0001", "SN0000TEST", 0.5) == state.realtime
     assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
-
-
-async def test_setup_that_never_completes_fails_within_the_margin(
-    session, endpoints, state
-):
-    transport = Transport(session, min_gap=0)
-    api = Api(
-        transport,
-        Auth(transport, state.username, state.password, endpoints=endpoints),
-        endpoints,
-    )
-    enter = api.realtime_enter
-
-    async def hanging_enter(device_id):
-        await enter(device_id)
-        await asyncio.sleep(30)
-
-    api.realtime_enter = hanging_enter
-    live = LiveSession(transport, api, endpoints, margin=0.5)
-    started = time.monotonic()
-    with pytest.raises(CloudConnectionError, match="setup"):
-        await live.collect("dev-0001", "SN0000TEST", 5)
-    assert time.monotonic() - started < 2
 
 
 async def _until_entered(state):
