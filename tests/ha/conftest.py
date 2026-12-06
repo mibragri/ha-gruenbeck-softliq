@@ -40,6 +40,7 @@ class FakeClient:
         self.live_error: Exception | None = None
         self.write_error: Exception | None = None
         self.history_error: Exception | None = None
+        self.regenerate_error: Exception | None = None
         self.live_gate: asyncio.Event | None = None
         self.live_cancel_error: Exception | None = None  # raised instead of the cancellation, like a detached session
         self.calls: list[str] = []
@@ -87,6 +88,8 @@ class FakeClient:
 
     async def regenerate(self, device_id):
         self.calls.append("regenerate")
+        if self.regenerate_error is not None:
+            raise self.regenerate_error
 
     async def live(self, device_id, serial, duration):
         self.calls.append("live")

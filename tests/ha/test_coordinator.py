@@ -9,6 +9,7 @@ from custom_components.gruenbeck_softliq.const import DOMAIN, EVENT_ERROR
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 
 async def test_setup_loads_data(hass, setup_integration, client):
@@ -45,7 +46,8 @@ async def test_login_page_changed_needs_reauth(hass, setup_integration, client):
     client.error = LoginPageChangedError("sign-in answer is not JSON")
     await coordinator.async_refresh()
     assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
-    assert "login page structure changed or sign-in blocked" in str(coordinator.last_exception)
+    assert coordinator.last_exception.translation_domain == DOMAIN
+    assert coordinator.last_exception.translation_key == "login_blocked"
     assert any(flow["context"]["source"] == "reauth" for flow in hass.config_entries.flow.async_progress())
 
 
@@ -54,6 +56,17 @@ async def test_auth_error_needs_reauth(hass, setup_integration, client):
     client.error = AuthError("rejected")
     await coordinator.async_refresh()
     assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+    assert coordinator.last_exception.translation_key == "auth_failed"
+
+
+async def test_cloud_error_is_translated(hass, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    client.error = CloudConnectionError("GET /api/devices/dev-0001/: TimeoutError")
+    await coordinator.async_refresh()
+    error = coordinator.last_exception
+    assert isinstance(error, UpdateFailed)
+    assert (error.translation_domain, error.translation_key) == (DOMAIN, "cloud_error")
+    assert "dev-0001" not in error.translation_placeholders["error"]
 
 
 async def test_new_error_fires_event(hass, setup_integration, client):
