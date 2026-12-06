@@ -11,7 +11,7 @@ from custom_components.gruenbeck_softliq.client import (
     CloudResponseError,
 )
 from custom_components.gruenbeck_softliq.const import DOMAIN
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
 
 
@@ -119,4 +119,24 @@ async def test_next_regeneration_without_offset_uses_home_assistant_time_zone(
         state_of(hass, "sensor", "next_regeneration").state
         == "2030-01-02T01:04:00+00:00"
     )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_history_sensors_exist_when_history_fails_at_setup(hass, entry, client):
+    client.history_error = CloudConnectionError("timeout")
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.gruenbeck_softliq._create_client", return_value=client
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert state_of(hass, "sensor", "water_last_day").state == STATE_UNKNOWN
+    assert state_of(hass, "sensor", "salt_last_day").state == STATE_UNKNOWN
+    client.history_error = None
+    coordinator = entry.runtime_data
+    coordinator._history_fetched = None  # the next poll fetches the history again
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert state_of(hass, "sensor", "water_last_day").state == "140.0"
+    assert state_of(hass, "sensor", "salt_last_day").state == "125.0"
     assert await hass.config_entries.async_unload(entry.entry_id)
