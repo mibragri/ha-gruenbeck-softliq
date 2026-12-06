@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from custom_components.gruenbeck_softliq.client.api import Api, _body, same_value
+from custom_components.gruenbeck_softliq.client.api import Answer, Api, same_value
 from custom_components.gruenbeck_softliq.client.auth import Auth
 from custom_components.gruenbeck_softliq.client.errors import (
     CloudResponseError,
@@ -212,9 +212,28 @@ async def test_realtime_refresh_values_and_non_object(api, state):
 
 
 def test_recorded_body_that_is_not_json_is_cut():
-    assert _body("") is None
-    assert _body('{"a": 1}') == {"a": 1}
-    assert _body("x" * 600) == "x" * 500
+    assert Answer.parse(200, "").json is None
+    assert Answer.parse(200, '{"a": 1}').json == {"a": 1}
+    assert Answer.parse(200, "x" * 600).body == "x" * 500
+
+
+@pytest.mark.parametrize(
+    ("call", "path"),
+    [
+        (lambda api: api.devices(), "/api/devices"),
+        (lambda api: api.device("dev-0001"), "/api/devices/dev-0001/"),
+        (lambda api: api.parameters("dev-0001"), "/api/devices/dev-0001/parameters"),
+        (
+            lambda api: api.water_history("dev-0001"),
+            "/api/devices/dev-0001/measurements/water",
+        ),
+        (lambda api: api.negotiate(), "/api/realtime/negotiate"),
+    ],
+)
+async def test_non_json_answer_is_reported_as_such(api, state, call, path):
+    state.overrides[path] = (200, "<html>maintenance</html>")
+    with pytest.raises(CloudResponseError, match="not JSON"):
+        await call(api)
 
 
 def test_same_value_for_plain_strings():
