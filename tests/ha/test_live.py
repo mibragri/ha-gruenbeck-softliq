@@ -130,14 +130,22 @@ async def test_unexpected_error_is_logged_and_loop_continues(
     assert client.calls.count("live") == 2
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("Session is closed"),
+        CloudConnectionError("POST /api/realtime/negotiate: ClientConnectionError"),
+        AuthError("rejected"),
+    ],
+)
 async def test_unload_during_live_session_stops_the_loop(
-    hass, freezer, setup_integration, client, caplog
+    hass, freezer, setup_integration, client, caplog, error
 ):
     """HA detaches the session before cancelling the task; the closed session then raises instead of the cancellation."""
     issue_id = f"live_fault_{setup_integration.entry_id}"
     coordinator = setup_integration.runtime_data
     client.live_gate = asyncio.Event()
-    client.live_cancel_error = RuntimeError("Session is closed")
+    client.live_cancel_error = error
     freezer.tick(timedelta(seconds=11))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()  # session started, blocked on the gate
@@ -149,6 +157,7 @@ async def test_unload_during_live_session_stops_the_loop(
     assert client.calls.count("live") == 1
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     assert "Live session failed" not in caplog.text
+    assert not hass.config_entries.flow.async_progress()
 
 
 async def test_live_warning_masks_device_id_and_serial(

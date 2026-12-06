@@ -124,8 +124,6 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._fire_new_errors(device)
         # Read self.data only now: a live session may have updated it while we awaited.
         current = self.data
-        if current is not None:
-            self._update_versions(current.device, device)
         if current is None:
             return SoftenerData(
                 device=device,
@@ -133,6 +131,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 salt_history=salt or (),
                 water_history=water or (),
             )
+        self._update_versions(current.device, device)
         return replace(
             current,
             device=device,
@@ -247,38 +246,37 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     async def _run_live(self) -> None:
         # Live starts only after the first refresh succeeded, so self.data is set.
+        # Unloading cancels this task, and the detached session may raise instead of the
+        # cancellation: every except clause therefore returns first while shutting down.
         values: dict[str, Any] = {}
         try:
             values = await self.client.live(
                 self.device_id, self.data.device.serial, LIVE_DURATION_S
             )
+        except AuthError, LoginPageChangedError:
+            if not self._shutdown:
+                self._stop_live_for_sign_in()
+            return
+        except GruenbeckError as err:
+            if self._shutdown:
+                return
+            self._live_failed(
+                str(err),
+                firmware_hang=isinstance(err, LiveStartError)
+                and self.last_update_success,
+            )
         except Exception as err:
             if self._shutdown:
-                return  # unloading: the detached session may raise instead of the cancellation
-            if isinstance(
-                err, (AuthError, LoginPageChangedError)
-            ):  # no automatic password retries (R13)
-                self._publish(replace(self.data, live_ok=False))
-                self.config_entry.async_start_reauth(self.hass)
-                self._cancel_live()  # stop, also a request that came in meanwhile
-                self._live_again = False
                 return
-            if isinstance(err, GruenbeckError):
-                self._live_failed(
-                    str(err),
-                    firmware_hang=isinstance(err, LiveStartError)
-                    and self.last_update_success,
-                )
+            # Traceback once until live works again, then only a short line.
+            if not self._unexpected_logged:
+                self._unexpected_logged = True
+                _LOGGER.exception("Unexpected error in live session")
             else:
-                # Traceback once until live works again, then only a short line.
-                if not self._unexpected_logged:
-                    self._unexpected_logged = True
-                    _LOGGER.exception("Unexpected error in live session")
-                else:
-                    _LOGGER.debug(
-                        "Unexpected error in live session: %s", type(err).__name__
-                    )
-                self._live_failed(f"unexpected {type(err).__name__}")
+                _LOGGER.debug(
+                    "Unexpected error in live session: %s", type(err).__name__
+                )
+            self._live_failed(f"unexpected {type(err).__name__}")
         else:
             # Shutdown cancels this task, so a result never arrives after it.
             self._live_succeeded(values)
@@ -291,6 +289,15 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         # else: a session was requested while this one ran and its timer is pending; keep it.
 
     @callback
+    def _stop_live_for_sign_in(self) -> None:
+        """No automatic password retries (R13): mark live down, ask for a new sign-in, stop the loop."""
+        self._publish(replace(self.data, live_ok=False))
+        self.config_entry.async_start_reauth(self.hass)
+        # Also cancels a session requested meanwhile.
+        self._cancel_live()
+        self._live_again = False
+
+    @callback
     def _publish(self, data: SoftenerData) -> None:
         """Update entities without rescheduling REST polling (async_set_updated_data would)."""
         self.data = data
@@ -298,7 +305,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @callback
     def _live_succeeded(self, values: dict[str, Any]) -> None:
-        if not self.data.live_ok and self.data.live_fault_since is not None:
+        if self.data.live_fault_since is not None:
             _LOGGER.info("Live connection works again")
         self._publish(
             replace(
