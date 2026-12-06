@@ -1,6 +1,6 @@
 """Parsing of cloud answers into typed models."""
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 import json
 from pathlib import Path
 
@@ -32,10 +32,10 @@ def test_device_from_fixture():
     assert dev.next_regeneration == datetime(
         2030, 1, 2, 3, 4, tzinfo=timezone(timedelta(hours=1))
     )
-    assert dev.startup == date(2020, 1, 1)
     assert dev.last_service == date(2029, 6, 1)
     assert (dev.raw_water, dev.soft_water, dev.hardness_unit) == (20.0, 5.0, 1)
     assert len(dev.errors) == 1 and dev.errors[0].resolved
+    assert dev.errors[0].date == datetime(2029, 1, 1, 10, tzinfo=UTC)  # naive: UTC
     assert dev.unresolved_errors == ()
 
 
@@ -45,12 +45,10 @@ def test_device_se_variant():
         "serialNumber": "s",
         "series": "softliQ.SE",
         "regMo1": "2030-01-02T03:04:00",
-        "startUp": "2020.01.01",
         "swVersion": "9",
     }
     dev = SoftenerDevice.from_json(data)
     assert dev.next_regeneration == datetime(2030, 1, 2, 3, 4)
-    assert dev.startup == date(2020, 1, 1)
     assert dev.software_version == "9"
 
 
@@ -75,7 +73,7 @@ def test_history_not_a_list():
 
 
 def test_small_parsers():
-    assert parse_date("2029-06-01") == date(2029, 6, 1)
+    assert parse_date("2029-06-01") == parse_date("2029.06.01") == date(2029, 6, 1)
     assert parse_date(None) is None
     assert parse_hhmm("02:30") == time(2, 30)
     assert parse_hhmm("--:--") is None

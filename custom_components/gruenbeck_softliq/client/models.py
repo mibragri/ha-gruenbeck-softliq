@@ -50,16 +50,6 @@ def _local_datetime(value: Any, tz: tzinfo | None) -> datetime | None:
     return parsed
 
 
-def _utc_datetime(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
 def _num(value: Any) -> float | None:
     return (
         float(value)
@@ -96,7 +86,7 @@ class DeviceError:
             description=str(data.get("description") or ""),
             type=str(data.get("type") or ""),
             resolved=bool(data.get("isResolved")),
-            date=_utc_datetime(data.get("date")),
+            date=_local_datetime(data.get("date"), UTC),
         )
 
 
@@ -132,14 +122,12 @@ class SoftenerDevice:
     series: str
     has_error: bool
     next_regeneration: datetime | None
-    startup: date | None
     last_service: date | None
     raw_water: float | None
     soft_water: float | None
     hardness_unit: int | None
     software_version: str | None
     hardware_version: str | None
-    mode: int | None
     errors: tuple[DeviceError, ...]
 
     @property
@@ -173,14 +161,12 @@ class SoftenerDevice:
             series=str(data.get("series") or ""),
             has_error=bool(data.get("hasError")),
             next_regeneration=_local_datetime(pick("nextRegeneration", "regMo1"), tz),
-            startup=parse_date(pick("startup", "startUp")),
             last_service=parse_date(data.get("lastService")),
             raw_water=_num(data.get("rawWater")),
             soft_water=_num(data.get("softWater")),
             hardness_unit=_int(data.get("unit")),
             software_version=_str(pick("softwareVersion", "swVersion")),
             hardware_version=_str(pick("hardwareVersion", "hwVersionCl")),
-            mode=_int(pick("mode", "regMode")),
             errors=tuple(
                 DeviceError.from_json(e)
                 for e in data.get("errors") or []
