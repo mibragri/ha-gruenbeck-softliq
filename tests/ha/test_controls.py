@@ -48,6 +48,7 @@ async def test_failed_write_shows_the_real_value(hass, setup_integration, client
 async def test_number_and_switch(hass, setup_integration, client):
     num = entity_id(hass, "number", "raw_water_hardness_setting")
     assert hass.states.get(num).attributes["unit_of_measurement"] == "°dH"
+    assert hass.states.get(num).attributes["max"] == 1000  # room for ppm; the device rejects what it does not accept
     await hass.services.async_call("number", "set_value", {"entity_id": num, "value": 22}, blocking=True)
     sw = entity_id(hass, "switch", "push_notifications")
     await hass.services.async_call("switch", "turn_off", {"entity_id": sw}, blocking=True)
