@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.gruenbeck_softliq.client import CloudConnectionError, WriteError
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, WriteError
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -108,3 +108,31 @@ async def test_whole_hardness_units_write_integers(hass, setup_integration, clie
     await hass.services.async_call("number", "set_value", {"entity_id": num, "value": 22.0}, blocking=True)
     assert client.written[-1] == {"prawhard": 22}
     assert isinstance(client.written[-1]["prawhard"], int)
+
+
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        (WriteError("the device reports pmode=2 instead of 1"), "write_not_confirmed"),
+        (CloudConnectionError("timeout"), "cloud_error"),
+        (AuthError("rejected"), "sign_in_required"),
+    ],
+)
+async def test_write_errors_are_translated(hass, setup_integration, client, error, key):
+    eid = entity_id(hass, "select", "operation_mode")
+    client.write_error = error
+    with patch.object(setup_integration, "async_start_reauth"), pytest.raises(HomeAssistantError) as raised:
+        await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "eco"}, blocking=True)
+    assert (raised.value.translation_domain, raised.value.translation_key) == (DOMAIN, key)
+
+
+@pytest.mark.parametrize(
+    ("error", "key"), [(CloudConnectionError("timeout"), "cloud_error"), (AuthError("rejected"), "sign_in_required")]
+)
+async def test_regenerate_errors_are_translated(hass, setup_integration, client, error, key):
+    eid = entity_id(hass, "button", "regenerate")
+    client.regenerate_error = error
+    with patch.object(setup_integration, "async_start_reauth") as reauth, pytest.raises(HomeAssistantError) as raised:
+        await hass.services.async_call("button", "press", {"entity_id": eid}, blocking=True)
+    assert (raised.value.translation_domain, raised.value.translation_key) == (DOMAIN, key)
+    assert reauth.called is (key == "sign_in_required")

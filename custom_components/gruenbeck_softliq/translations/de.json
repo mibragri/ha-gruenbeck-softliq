@@ -43,6 +43,13 @@
       "description": "Die Grünbeck-Cloud liefert für {name} seit 3 Stunden keine Live-Werte. Meist hängt dann die Cloud-Verbindung der Anlage selbst. Schalte die Anlage etwa 30 Sekunden stromlos und dann wieder ein. Der Hinweis verschwindet, sobald wieder Live-Werte kommen."
     }
   },
+  "exceptions": {
+    "auth_failed": {"message": "Grünbeck hat die gespeicherte Anmeldung abgelehnt. Bitte erneut anmelden."},
+    "login_blocked": {"message": "Grünbeck hat nicht die erwartete Anmeldeseite gezeigt. Entweder ist die Anmeldung vorübergehend gesperrt (zu viele Versuche), oder die Seite hat sich geändert und diese Integration braucht ein Update. Bitte erneut anmelden."},
+    "cloud_error": {"message": "Fehler der Grünbeck-Cloud: {error}"},
+    "sign_in_required": {"message": "Grünbeck verlangt eine neue Anmeldung. Bitte über den Hinweis unter Einstellungen erneut anmelden."},
+    "write_not_confirmed": {"message": "Grünbeck hat die Änderung nicht bestätigt: {error}"}
+  },
   "entity": {
     "sensor": {
       "salt_range": {"name": "Salzreichweite"},

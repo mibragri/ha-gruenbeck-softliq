@@ -49,6 +49,13 @@
       "description": "The Grünbeck cloud has not delivered live values for {name} for 3 hours. This is usually the softener's own cloud connection hanging. Switch the softener off at the mains for about 30 seconds, then on again. The notice disappears as soon as live values arrive again."
     }
   },
+  "exceptions": {
+    "auth_failed": {"message": "Grünbeck rejected the stored sign-in. Sign in again."},
+    "login_blocked": {"message": "Grünbeck did not show the expected sign-in page. Either the sign-in is blocked for now (too many attempts), or the page has changed and this integration needs an update. Sign in again."},
+    "cloud_error": {"message": "Grünbeck cloud error: {error}"},
+    "sign_in_required": {"message": "Grünbeck needs a new sign-in. Use the notice under Settings to sign in again."},
+    "write_not_confirmed": {"message": "Grünbeck did not confirm the change: {error}"}
+  },
   "entity": {
     "sensor": {
       "salt_range": {"name": "Salt range"},

@@ -84,16 +84,19 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             parameters = await self.client.parameters(self.device_id)
             salt, water = await self._fetch_history()
         except AuthError as err:
-            raise ConfigEntryAuthFailed("Grünbeck sign-in required") from err
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="auth_failed") from err
         except LoginPageChangedError as err:
             # Also a lockout or captcha page: retrying would re-send the password, so ask the user (R13).
-            raise ConfigEntryAuthFailed(
-                "Grünbeck login page structure changed or sign-in blocked, sign in again or update the integration"
-            ) from err
+            _LOGGER.info("Grünbeck sign-in did not go as expected: %s", self._mask(str(err)))
+            raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="login_blocked") from err
         except GruenbeckError as err:
             self._repair_since = None
             self._set_backoff(failed=True)
-            raise UpdateFailed(f"Grünbeck cloud error: {err}") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="cloud_error",
+                translation_placeholders={"error": self._mask(str(err))},
+            ) from err
         self._set_backoff(failed=False)
         self._fire_new_errors(device)
         if self._live_stopped_for_sign_in:
@@ -273,13 +276,18 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             confirmed = await self.client.set_parameters(self.device_id, changes)
         except (AuthError, LoginPageChangedError) as err:
             self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError("Grünbeck sign-in required") from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="sign_in_required") from err
         except WriteError as err:
+            # The client cannot tell a refused value from an unconfirmed one, so no ServiceValidationError.
             await self.async_request_refresh()  # the device may have changed anyway: show what it really has
-            raise HomeAssistantError(f"Grünbeck did not confirm the change: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_not_confirmed",
+                translation_placeholders={"error": self._mask(str(err))},
+            ) from err
         except GruenbeckError as err:
             await self.async_request_refresh()
-            raise HomeAssistantError(f"Grünbeck cloud error: {err}") from err
+            raise self._cloud_error(err) from err
         self._publish(replace(self.data, parameters={**self.data.parameters, **confirmed}))
         await self.async_request_refresh()
 
@@ -288,10 +296,17 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             await self.client.regenerate(self.device_id)
         except (AuthError, LoginPageChangedError) as err:
             self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError("Grünbeck sign-in required") from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="sign_in_required") from err
         except GruenbeckError as err:
-            raise HomeAssistantError(f"Grünbeck cloud error: {err}") from err
+            raise self._cloud_error(err) from err
         self.request_live_soon()
+
+    def _cloud_error(self, err: GruenbeckError) -> HomeAssistantError:
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="cloud_error",
+            translation_placeholders={"error": self._mask(str(err))},
+        )
 
     @callback
     def _cancel_live(self) -> None:
