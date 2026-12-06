@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -105,6 +105,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             self.start_live()
         # Read self.data only now: a live session may have updated it while we awaited.
         current = self.data
+        if current is not None:
+            self._update_versions(current.device, device)
         if current is None:
             return SoftenerData(device=device, parameters=parameters, salt_history=salt or (), water_history=water or ())
         return replace(
@@ -114,6 +116,17 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             salt_history=salt if salt is not None else current.salt_history,
             water_history=water if water is not None else current.water_history,
         )
+
+    def _update_versions(self, old: SoftenerDevice, new: SoftenerDevice) -> None:
+        """Entities set the versions only when added; later firmware updates go to the registry here."""
+        versions = (new.software_version, new.hardware_version)
+        if versions == (old.software_version, old.hardware_version):
+            return
+        registry = dr.async_get(self.hass)
+        # Not async_get_device: deprecated (an error in HA 2026.10 tests). This lookup is long-standing.
+        for entry in dr.async_entries_for_config_entry(registry, self.config_entry.entry_id):
+            if (DOMAIN, new.id) in entry.identifiers:
+                registry.async_update_device(entry.id, sw_version=versions[0], hw_version=versions[1])
 
     async def _fetch_history(self) -> tuple[tuple[DailyUsage, ...] | None, tuple[DailyUsage, ...] | None]:
         """Hourly history; a failure keeps the previous values and is retried an hour later."""
