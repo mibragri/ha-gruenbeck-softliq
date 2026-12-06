@@ -67,11 +67,7 @@ class CloudConnectionSensor(GruenbeckEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Available once data was fetched, also while REST fails."""
-        return self.coordinator.data is not None
+    always_available = True
 
     @property
     def is_on(self) -> bool:
@@ -84,11 +80,7 @@ class LiveConnectionSensor(GruenbeckEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Available once data was fetched, also during a live fault."""
-        return self.coordinator.data is not None
+    always_available = True
 
     @property
     def is_on(self) -> bool:
