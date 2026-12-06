@@ -98,8 +98,8 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="credentials",
             data_schema=self.add_suggested_values_to_schema(
-                CREDENTIALS_SCHEMA,
-                {CONF_USERNAME: username} if username else {},  # type: ignore[arg-type]
+                CREDENTIALS_SCHEMA,  # type: ignore[arg-type]
+                {CONF_USERNAME: username} if username else {},
             ),
             errors=errors,
         )
@@ -230,8 +230,8 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                CREDENTIALS_SCHEMA,
-                {CONF_USERNAME: entry.data[CONF_USERNAME]},  # type: ignore[arg-type]
+                CREDENTIALS_SCHEMA,  # type: ignore[arg-type]
+                {CONF_USERNAME: entry.data[CONF_USERNAME]},
             ),
             errors=errors,
         )
