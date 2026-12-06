@@ -39,6 +39,24 @@ def test_redact_recent_style_entry():
     text = repr(out)
     assert out["body"]["accessToken"] == REDACTED
     assert out["body"]["nested"]["refresh_token"] == REDACTED
-    assert "tok" not in text.replace("token", "").replace("Token", "")
-    assert "SN0000TEST" not in text and "dev-0001" not in text
-    assert "'r'" not in text
+    for leaked in ("'tok'", "'r'", "SN0000TEST", "dev-0001"):
+        assert leaked not in text
+
+
+def test_redact_key_spellings_and_secret_keys():
+    out = redact({"refreshToken": "a", "SerialNumber": "b", "id_token": "c", "Email": "d", "keep": 1})
+    assert out == {"refreshToken": REDACTED, "SerialNumber": REDACTED, "id_token": REDACTED, "Email": REDACTED, "keep": 1}
+    assert redact({"dev-0001": 1}, ["dev-0001"]) == {REDACTED: 1}
+    assert redact("abcd", ["ab", "abcd"]) == REDACTED
+
+
+async def test_recent_responses_redacted_after_facade_run(session, endpoints, state):
+    client = GruenbeckClient(session, state.username, state.password, endpoints=endpoints, min_gap=0)
+    [device] = await client.devices()
+    await client.parameters(device.id)
+    await client.live(device.id, device.serial, 0.5)
+    entries = client.recent_responses()
+    assert entries
+    text = repr(redact(entries, [device.serial, device.id]))
+    for leaked in ("SN0000TEST", "dev-0001", "ws-token-fake", "access-1", "refresh-1"):
+        assert leaked not in text
