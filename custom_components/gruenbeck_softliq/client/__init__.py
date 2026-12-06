@@ -60,6 +60,7 @@ class GruenbeckClient:
         endpoints: Endpoints = PRODUCTION,
         min_gap: float = MIN_REQUEST_GAP_S,
     ) -> None:
+        """Build transport, sign-in, REST and live parts on one HTTP session."""
         transport = Transport(session, min_gap=min_gap)
         auth = Auth(
             transport,
@@ -73,32 +74,41 @@ class GruenbeckClient:
         self._live = LiveSession(session, transport, self._api, endpoints)
 
     async def devices(self) -> list[SoftenerDevice]:
+        """Softeners of the account."""
         return await self._api.devices()
 
     async def device(self, device_id: str) -> SoftenerDevice:
+        """One softener."""
         return await self._api.device(device_id)
 
     async def parameters(self, device_id: str) -> dict[str, Any]:
+        """Settings of one softener."""
         return await self._api.parameters(device_id)
 
     async def salt_history(self, device_id: str) -> list[DailyUsage]:
+        """Daily salt use (grams)."""
         return await self._api.salt_history(device_id)
 
     async def water_history(self, device_id: str) -> list[DailyUsage]:
+        """Daily water use (litres)."""
         return await self._api.water_history(device_id)
 
     async def set_parameters(
         self, device_id: str, changes: dict[str, Any]
     ) -> dict[str, Any]:
+        """Write settings; returns the values the device confirmed."""
         return await self._api.set_parameters(device_id, changes)
 
     async def regenerate(self, device_id: str) -> None:
+        """Start a regeneration."""
         await self._api.regenerate(device_id)
 
     async def live(
         self, device_id: str, serial: str, duration: float
     ) -> dict[str, Any]:
+        """Values of one live session of about duration seconds."""
         return await self._live.collect(device_id, serial, duration)
 
     def recent_responses(self) -> list[dict[str, Any]]:
+        """The last REST answers, for diagnostics (not redacted here)."""
         return list(self._api.recent)

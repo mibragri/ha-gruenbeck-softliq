@@ -52,6 +52,8 @@ LIVE_STOP_TIMEOUT_S = 10.0  # as long as HA itself waits for an entry's tasks on
 
 @dataclass(frozen=True)
 class SoftenerData:
+    """Everything the entities show."""
+
     device: SoftenerDevice
     parameters: dict[str, Any]
     realtime: dict[str, Any] = field(default_factory=dict)
@@ -63,11 +65,14 @@ class SoftenerData:
 
 
 class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
+    """REST polling, live sessions and writes for one softener."""
+
     config_entry: ConfigEntry
 
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, client: GruenbeckClient
     ) -> None:
+        """Poll every 6 minutes; live sessions run on their own timer."""
         super().__init__(
             hass,
             _LOGGER,
@@ -217,6 +222,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @callback
     def start_live(self) -> None:
+        """Start the live loop after setup."""
         self._schedule_live(LIVE_FIRST_DELAY_S)
 
     @callback
@@ -359,6 +365,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         await self.async_request_refresh()
 
     async def async_regenerate(self) -> None:
+        """Start a regeneration and follow it with a live session."""
         try:
             await self.client.regenerate(self.device_id)
         except (AuthError, LoginPageChangedError) as err:
@@ -397,5 +404,6 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             await asyncio.wait({task}, timeout=LIVE_STOP_TIMEOUT_S)
 
     async def async_shutdown(self) -> None:
+        """Stop live and polling."""
         await self.async_stop_live()
         await super().async_shutdown()

@@ -16,6 +16,7 @@ TOP, BOTTOM = (77, 208, 196), (0, 121, 107)  # light teal to deep teal
 
 
 def up(points):
+    """Scale points to the oversampled canvas."""
     return [(x * SCALE, y * SCALE) for x, y in points]
 
 
@@ -38,6 +39,7 @@ def _drop(cx=256, cy=300, r=96, tip=120):
 
 
 def render() -> Image.Image:
+    """Draw the icon at the oversampled size."""
     big = SIZE * SCALE
     gradient = Image.new("RGB", (1, big))
     for y in range(big):
@@ -58,6 +60,7 @@ def render() -> Image.Image:
 
 
 def main() -> None:
+    """Write icon.png and icon@2x.png."""
     target = Path(sys.argv[1])
     target.mkdir(parents=True, exist_ok=True)
     icon = render()

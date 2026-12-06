@@ -8,6 +8,7 @@ from .errors import CloudResponseError
 
 
 def parse_date(value: Any) -> date | None:
+    """Date from YYYY-MM-DD or YYYY.MM.DD, else None."""
     if not isinstance(value, str) or not value:
         return None
     for fmt in ("%Y-%m-%d", "%Y.%m.%d"):
@@ -77,6 +78,8 @@ def _str(value: Any) -> str | None:
 
 @dataclass(frozen=True)
 class DeviceError:
+    """One error reported by the softener."""
+
     code: int | None
     message: str
     description: str
@@ -86,6 +89,7 @@ class DeviceError:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> DeviceError:
+        """Error from its cloud form."""
         return cls(
             code=_int(data.get("errorCode")),
             message=str(data.get("message") or ""),
@@ -105,6 +109,7 @@ class DailyUsage:
 
 
 def parse_history(data: Any) -> list[DailyUsage]:
+    """Daily values sorted by day; unreadable entries are skipped."""
     if not isinstance(data, list):
         raise CloudResponseError(200, "history is not a list")
     entries = []
@@ -119,6 +124,8 @@ def parse_history(data: Any) -> list[DailyUsage]:
 
 @dataclass(frozen=True)
 class SoftenerDevice:
+    """One softener as the REST API describes it."""
+
     id: str
     serial: str
     name: str
@@ -137,10 +144,12 @@ class SoftenerDevice:
 
     @property
     def unresolved_errors(self) -> tuple[DeviceError, ...]:
+        """Errors not marked as resolved."""
         return tuple(error for error in self.errors if not error.resolved)
 
     @classmethod
     def from_json(cls, data: Any) -> SoftenerDevice:
+        """Softener from its cloud form; the softliQ.SE uses other field names."""
         if (
             not isinstance(data, dict)
             or not data.get("id")

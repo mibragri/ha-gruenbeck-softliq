@@ -13,6 +13,7 @@ class CloudResponseError(GruenbeckError):
     """The cloud answered with an unexpected status or content."""
 
     def __init__(self, status: int, message: str) -> None:
+        """Keep the HTTP status next to the message."""
         super().__init__(message)
         self.status = status
 

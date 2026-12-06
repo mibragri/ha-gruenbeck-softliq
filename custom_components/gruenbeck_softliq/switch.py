@@ -27,6 +27,7 @@ async def async_setup_entry(
     entry: GruenbeckConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    """Add the switches the device has."""
     coordinator = entry.runtime_data
     async_add_entities(
         ParameterSwitch(coordinator, key, param)
@@ -36,19 +37,25 @@ async def async_setup_entry(
 
 
 class ParameterSwitch(GruenbeckEntity, SwitchEntity):
+    """One on/off parameter."""
+
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str) -> None:
+        """Entity for one on/off parameter."""
         super().__init__(coordinator, key)
         self._param = param
 
     @property
     def is_on(self) -> bool | None:
+        """Current state."""
         value = self.coordinator.data.parameters.get(self._param)
         return None if value is None else bool(value)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
+        """Switch on."""
         await self.coordinator.async_write({self._param: True})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
+        """Switch off."""
         await self.coordinator.async_write({self._param: False})

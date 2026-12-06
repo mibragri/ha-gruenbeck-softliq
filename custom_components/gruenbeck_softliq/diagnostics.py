@@ -29,6 +29,7 @@ def _plain(value: Any) -> Any:
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: GruenbeckConfigEntry
 ) -> dict[str, Any]:
+    """Diagnostics with personal data and secrets redacted."""
     coordinator = entry.runtime_data
     data = coordinator.data
     tokens = entry.data.get(CONF_TOKENS) or {}

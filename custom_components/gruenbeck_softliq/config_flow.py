@@ -49,9 +49,12 @@ async def validate_account(
 
 
 class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Config flow of the integration."""
+
     VERSION = 1
 
     def __init__(self) -> None:
+        """Start without an account."""
         self._username = ""
         self._password = ""
         self._devices: list[SoftenerDevice] = []
@@ -101,6 +104,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Offer the takeover if the older integration is set up, else ask for credentials."""
         if self._old_entries():
             return self.async_show_menu(
                 step_id="user", menu_options=["takeover", "credentials"]
@@ -110,6 +114,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_takeover(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Sign in with the account of the older integration."""
         old = self._old_entries()
         if not old:
             return self.async_abort(reason="old_integration_gone")
@@ -122,6 +127,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_credentials(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Ask for email address and password."""
         if user_input is None:
             return self._credentials_form({})
         errors = await self._try_login(
@@ -134,6 +140,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_device(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Choose the softener if the account has more than one."""
         if len(self._devices) == 1:
             return await self._create(self._devices[0])
         if user_input is not None:
@@ -166,11 +173,13 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+        """Start a new sign-in after the stored one was rejected."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Ask for the current password."""
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -197,6 +206,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Change email address and password."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:

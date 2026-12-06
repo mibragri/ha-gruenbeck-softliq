@@ -69,6 +69,7 @@ def _create_client(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> Gruenbec
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> bool:
+    """Set up one softener: client, first refresh, platforms, live loop."""
     # The coordinator registers its own shutdown on unload; the live session is stopped in async_unload_entry.
     coordinator = GruenbeckCoordinator(hass, entry, _create_client(hass, entry))
     await coordinator.async_config_entry_first_refresh()
@@ -79,6 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) ->
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> bool:
+    """Unload the platforms, then stop live while the HTTP session is still attached."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         # Before the unload callbacks detach the HTTP session: a running live session must still leave.
@@ -88,6 +90,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> None:
+    """Remove the entry's repair issue."""
     _delete_issues(hass, entry)
 
 

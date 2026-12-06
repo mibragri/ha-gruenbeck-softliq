@@ -86,13 +86,16 @@ class TokenSet:
     tenant: str
 
     def needs_refresh(self, now: float) -> bool:
+        """Whether the access token expires within the refresh margin."""
         return now >= self.expires_on - TOKEN_REFRESH_MARGIN_S
 
     def as_dict(self) -> dict[str, Any]:
+        """Plain dict for the config entry."""
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> TokenSet | None:
+        """Tokens from the config entry, or None if missing or invalid."""
         if not data:
             return None
         try:
@@ -175,6 +178,7 @@ class Auth:
         on_tokens: Callable[[TokenSet], None] | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        """Hold the credentials and, if stored, the tokens of one account."""
         self._transport = transport
         self._username = username
         self._password = password
@@ -201,6 +205,7 @@ class Auth:
             self._tokens = replace(self._tokens, expires_on=0.0)
 
     async def access_token(self) -> str:
+        """A valid access token; refreshes or signs in when needed."""
         async with self._lock:
             tokens = self._tokens
             if tokens is None:
