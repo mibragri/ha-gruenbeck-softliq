@@ -103,6 +103,13 @@ async def test_second_429_raises(server, session):
         await make(session, []).request("GET", str(server.make_url("/always")))
 
 
+async def test_429_without_retry_raises_at_once(server, session):
+    sleeps = []
+    with pytest.raises(RateLimitedError):
+        await make(session, sleeps).request("GET", str(server.make_url("/limited")), retry_429=False)
+    assert sleeps == []
+
+
 async def test_connection_error(session):
     with pytest.raises(CloudConnectionError):
         await make(session, []).request("GET", "http://127.0.0.1:9/")

@@ -9,7 +9,7 @@ from yarl import URL
 
 from custom_components.gruenbeck_softliq.client.auth import Auth, TokenSet, extract_code, parse_settings, pkce_pair
 from custom_components.gruenbeck_softliq.client.const import PRODUCTION
-from custom_components.gruenbeck_softliq.client.errors import AuthError, CloudResponseError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.client.errors import AuthError, CloudConnectionError, CloudResponseError, LoginPageChangedError
 from custom_components.gruenbeck_softliq.client.transport import Transport
 from tests.fake_cloud import TENANT
 
@@ -168,3 +168,83 @@ async def test_logs_hold_no_secrets(session, endpoints, state, caplog):
     assert await auth.access_token() == "access-2"
     for secret in (state.password, state.username, "access-1", "refresh-1"):
         assert secret not in caplog.text
+
+
+SELF_ASSERTED = ("POST", f"{TENANT}/SelfAsserted")
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        {"confirmed_status": 200},  # an interstitial page (new terms, password expired) instead of the redirect
+        {"self_asserted_status": 429},  # rate limited instead of checking the password
+        {"self_asserted_status": 503},
+        {"token_text": "<html>maintenance</html>"},  # the code exchange answers without JSON
+        {"token_error_status": 503},
+    ],
+)
+async def test_failure_after_the_password_was_sent_needs_the_user(session, endpoints, state, setting):
+    """Any non-network failure from the SelfAsserted step on: no automatic retry with the password (R13)."""
+    for name, value in setting.items():
+        setattr(state, name, value)
+    auth = make_auth(session, endpoints, state)
+    with pytest.raises(LoginPageChangedError):
+        await auth.access_token()
+    assert state.calls.count(SELF_ASSERTED) == 1
+
+
+async def test_failed_sign_in_is_not_repeated_by_the_next_caller(session, endpoints, state):
+    state.confirmed_status = 200
+    auth = make_auth(session, endpoints, state)
+    with pytest.raises(LoginPageChangedError):
+        await auth.access_token()
+    state.confirmed_status = 302
+    with pytest.raises(LoginPageChangedError):
+        await auth.access_token()
+    assert state.calls.count(SELF_ASSERTED) == 1
+
+
+async def test_rejected_password_is_not_sent_again(session, endpoints, state):
+    auth = make_auth(session, endpoints, state, password="wrong")
+    for _ in range(2):
+        with pytest.raises(AuthError):
+            await auth.access_token()
+    assert state.calls.count(SELF_ASSERTED) == 1
+
+
+async def test_failed_sign_in_after_rejected_refresh_is_not_repeated(session, endpoints, state):
+    state.refresh_ok = False
+    state.confirmed_status = 200
+    tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
+    auth = make_auth(session, endpoints, state, tokens=tokens)
+    for _ in range(2):
+        with pytest.raises(LoginPageChangedError):
+            await auth.access_token()
+    assert state.calls.count(SELF_ASSERTED) == 1
+
+
+async def test_server_error_before_the_password_stays_retryable(session, endpoints, state):
+    state.authorize_status = 503
+    auth = make_auth(session, endpoints, state)
+    with pytest.raises(CloudResponseError) as err:
+        await auth.access_token()
+    assert not isinstance(err.value, LoginPageChangedError) and err.value.status == 503
+    assert SELF_ASSERTED not in state.calls
+    state.authorize_status = 200
+    assert await auth.access_token() == "access-1"
+
+
+async def test_network_error_after_the_password_stays_retryable(session, endpoints, state, monkeypatch):
+    auth = make_auth(session, endpoints, state)
+    real = auth._transport.request
+
+    async def drop_confirmed(method, url, **kwargs):
+        if url.endswith("/confirmed"):
+            raise CloudConnectionError("GET /confirmed: ClientConnectorError")
+        return await real(method, url, **kwargs)
+
+    monkeypatch.setattr(auth._transport, "request", drop_confirmed)
+    with pytest.raises(CloudConnectionError):
+        await auth.access_token()
+    monkeypatch.setattr(auth._transport, "request", real)
+    assert await auth.access_token() == "access-1"
