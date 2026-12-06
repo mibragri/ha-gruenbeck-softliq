@@ -64,6 +64,12 @@ When the softener reports an error, the event `gruenbeck_softliq_error` is fired
 
 Installer and service parameters.
 
+## Removal
+
+1. Go to **Settings → Devices & services**, open "Grünbeck softliQ (unofficial)" and delete the entry (⋮ → **Delete**). This also removes its devices, entities and repair notices.
+2. In HACS, open the integration and choose **Remove**.
+3. Restart Home Assistant.
+
 ## Privacy
 
 Your credentials stay in Home Assistant and go only to Grünbeck's sign-in service. Logs and diagnostics are redacted.
