@@ -36,7 +36,7 @@ The Grünbeck cloud only delivers live values (current flow, regeneration step a
 
 ## When live values stop
 
-If no live values arrive, "Live connection" turns off and the live sensors become unavailable. After 3 hours a repair notice suggests switching the softener off at the mains for about 30 seconds. This is usually the softener's own cloud connection hanging.
+If no live values arrive, "Live connection" turns off and the live sensors become unavailable. If for 3 hours the cloud refuses to start live sessions (HTTP 5xx) while everything else works, a repair notice suggests switching the softener off at the mains for about 30 seconds: this is the softener's own cloud connection hanging. Network problems do not raise that notice.
 
 Example automation, using the live connection sensor staying `off` for 3 hours:
 
