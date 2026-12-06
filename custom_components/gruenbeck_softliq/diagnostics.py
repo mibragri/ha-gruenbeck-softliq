@@ -14,6 +14,7 @@ from .client import redact
 from .const import CONF_DEVICE_ID, CONF_TOKENS
 
 TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_TOKENS, CONF_DEVICE_ID}
+MIN_SECRET_LENGTH = 6  # shorter strings would replace parts of ordinary values; keys still redact them by name
 
 
 def _plain(value: Any) -> Any:
@@ -30,7 +31,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Gruenbe
     coordinator = entry.runtime_data
     data = coordinator.data
     tokens = entry.data.get(CONF_TOKENS) or {}
-    secrets = [
+    candidates = [
         data.device.serial,
         data.device.id,
         entry.data.get(CONF_USERNAME, ""),
@@ -38,6 +39,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Gruenbe
         str(tokens.get("access_token") or ""),
         str(tokens.get("refresh_token") or ""),
     ]
+    secrets = [secret for secret in candidates if len(secret) >= MIN_SECRET_LENGTH]
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "device": redact(_plain(asdict(data.device)), secrets),
