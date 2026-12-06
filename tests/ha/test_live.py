@@ -276,3 +276,12 @@ async def test_repair_issue_removed_on_entry_removal(hass, entry):
     _raise_live_fault(hass, entry)
     assert (await hass.config_entries.async_remove(entry.entry_id))["require_restart"] is False
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"live_fault_{entry.entry_id}") is None
+
+
+async def test_live_request_after_unload_is_ignored(hass, freezer, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    coordinator.request_live_soon()
+    assert coordinator._live_unsub is None
+    await advance(hass, freezer, 20)
+    assert client.calls.count("live") == 0

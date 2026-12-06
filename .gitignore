@@ -8,3 +8,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 uv.lock
+.coverage
+.mypy_cache/
+.ruff_cache/
