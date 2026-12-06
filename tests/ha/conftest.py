@@ -40,6 +40,7 @@ class FakeClient:
         self.live_error: Exception | None = None
         self.write_error: Exception | None = None
         self.live_gate: asyncio.Event | None = None
+        self.live_cancel_error: Exception | None = None  # raised instead of the cancellation, like a detached session
         self.calls: list[str] = []
         self.written: list[dict[str, Any]] = []
         self.extra_recent: list[dict[str, Any]] = []
@@ -83,7 +84,12 @@ class FakeClient:
     async def live(self, device_id, serial, duration):
         self.calls.append("live")
         if self.live_gate is not None:
-            await self.live_gate.wait()
+            try:
+                await self.live_gate.wait()
+            except asyncio.CancelledError:
+                if self.live_cancel_error is not None:
+                    raise self.live_cancel_error from None
+                raise
         if self.live_error is not None:
             raise self.live_error
         return dict(self.realtime)

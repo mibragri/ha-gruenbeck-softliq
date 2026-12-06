@@ -62,6 +62,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._live_unsub: Callable[[], None] | None = None
         self._live_task: asyncio.Task[None] | None = None
         self._live_again = False
+        self._shutdown = False
 
     async def _async_update_data(self) -> SoftenerData:
         try:
@@ -130,12 +131,16 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @callback
     def _schedule_live(self, delay: float) -> None:
+        if self._shutdown:
+            return
         self._cancel_live()
         self._live_unsub = async_call_later(self.hass, delay, self._live_due)
 
     @callback
     def _live_due(self, _now: datetime) -> None:
         self._live_unsub = None
+        if self._shutdown:
+            return
         if self._live_task is not None and not self._live_task.done():
             self._live_again = True  # a session is running; follow up when it ends
             return
@@ -149,16 +154,21 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             return
         try:
             values = await self.client.live(self.device_id, self.data.device.serial, LIVE_DURATION_S)
-        except AuthError:
-            self._publish(replace(self.data, live_ok=False))
-            self.config_entry.async_start_reauth(self.hass)
-            return
-        except GruenbeckError as err:
-            self._live_failed(err)
-        except Exception:  # noqa: BLE001 - keep the loop alive, fail loudly
-            _LOGGER.exception("Unexpected error in live session")
-            self._live_failed(None)
+        except Exception as err:  # noqa: BLE001 - keep the loop alive, fail loudly
+            if self._shutdown:
+                return  # unloading: the detached session may raise instead of the cancellation
+            if isinstance(err, AuthError):
+                self._publish(replace(self.data, live_ok=False))
+                self.config_entry.async_start_reauth(self.hass)
+                return
+            if isinstance(err, GruenbeckError):
+                self._live_failed(str(err))
+            else:
+                _LOGGER.exception("Unexpected error in live session")
+                self._live_failed(f"unexpected {type(err).__name__}")
         else:
+            if self._shutdown:
+                return
             self._live_succeeded(values)
         if self._live_again:
             self._live_again = False
@@ -186,11 +196,11 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     @callback
-    def _live_failed(self, err: GruenbeckError | None) -> None:
+    def _live_failed(self, reason: str) -> None:
         now = dt_util.utcnow()
         since = self.data.live_fault_since or now
         if self.data.live_fault_since is None:
-            _LOGGER.warning("Live session failed: %s", err)
+            _LOGGER.warning("Live session failed: %s", reason)
         self._publish(replace(self.data, live_ok=False, live_fault_since=since))
         if needs_repair(since, now):
             ir.async_create_issue(
@@ -234,5 +244,6 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             self._live_unsub = None
 
     async def async_shutdown(self) -> None:
+        self._shutdown = True
         self._cancel_live()
         await super().async_shutdown()

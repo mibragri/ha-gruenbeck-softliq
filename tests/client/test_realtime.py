@@ -78,3 +78,34 @@ async def test_silent_server_is_bounded_by_budget(session, endpoints, state):
     assert time.monotonic() - started < 3
     await asyncio.sleep(0.2)
     assert state.sockets == []
+
+
+async def _until_entered(state):
+    while ("POST", "/api/devices/dev-0001/realtime/enter") not in state.calls:
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)
+
+
+async def test_failing_leave_keeps_values_and_closes_socket(live, state, monkeypatch):
+    async def leave(device_id):
+        raise RuntimeError("Session is closed")
+
+    monkeypatch.setattr(live._api, "realtime_leave", leave)
+    values = await live.collect("dev-0001", "SN0000TEST", 0.3)
+    assert values == state.realtime
+    await asyncio.sleep(0.1)
+    assert state.sockets == []
+
+
+async def test_cancel_with_failing_leave_stays_cancelled(live, state, monkeypatch):
+    async def leave(device_id):
+        raise RuntimeError("Session is closed")
+
+    monkeypatch.setattr(live._api, "realtime_leave", leave)
+    task = asyncio.create_task(live.collect("dev-0001", "SN0000TEST", 5))
+    await _until_entered(state)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.1)
+    assert state.sockets == []

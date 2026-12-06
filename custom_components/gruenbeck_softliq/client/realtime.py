@@ -16,7 +16,7 @@ import aiohttp
 
 from .api import Api
 from .const import HUB, LIVE_TARGETS, PRODUCTION, RECORD_SEPARATOR, USER_AGENT_APP, USER_AGENT_WS, WS_HANDSHAKE, WS_TYPE_CLOSE, WS_TYPE_INVOCATION, Endpoints
-from .errors import CloudConnectionError, CloudResponseError, GruenbeckError, LiveNoDataError
+from .errors import CloudConnectionError, CloudResponseError, LiveNoDataError
 from .transport import Transport
 
 _LOGGER = logging.getLogger(__name__)
@@ -131,9 +131,11 @@ class LiveSession:
                 values.update(found)
         finally:
             try:
-                if entered:
-                    with contextlib.suppress(GruenbeckError):
+                if entered and not self._session.closed:
+                    try:
                         await self._api.realtime_leave(device_id)
+                    except Exception as err:  # noqa: BLE001 - must not replace a cancellation or the real error
+                        _LOGGER.debug("Leaving the live session failed: %s", type(err).__name__)
             finally:
                 with contextlib.suppress(TimeoutError):
                     async with asyncio.timeout(CLOSE_TIMEOUT_S):
