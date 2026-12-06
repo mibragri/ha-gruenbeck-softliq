@@ -199,6 +199,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             if isinstance(err, (AuthError, LoginPageChangedError)):  # no automatic password retries (R13)
                 self._publish(replace(self.data, live_ok=False))
                 self.config_entry.async_start_reauth(self.hass)
+                self._cancel_live()  # stop, also a request that came in meanwhile
+                self._live_again = False
                 return
             if isinstance(err, GruenbeckError):
                 self._live_failed(str(err), firmware_hang=isinstance(err, LiveStartError) and self.last_update_success)
@@ -212,8 +214,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         if self._live_again:
             self._live_again = False
             self._schedule_live(LIVE_ACTIVE_DELAY_S)
-        else:
+        elif self._live_unsub is None:
             self._schedule_live(next_live_delay(self.data.live_ok, self.data.realtime))
+        # else: a session was requested while this one ran and its timer is pending; keep it.
 
     @callback
     def _publish(self, data: SoftenerData) -> None:

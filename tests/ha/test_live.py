@@ -175,3 +175,15 @@ async def test_other_failure_restarts_the_repair_clock(hass, freezer, setup_inte
     for _ in range(8):  # 2 h again: 4 h of fault, but not 3 h of start errors in a row
         await advance(hass, freezer, 900)
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_request_just_before_session_end_is_kept(hass, freezer, setup_integration, client):
+    client.live_gate = asyncio.Event()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()  # session started, blocked on the gate
+    setup_integration.runtime_data.request_live_soon()  # its 1 s timer has not fired yet
+    client.live_gate.set()
+    await hass.async_block_till_done(wait_background_tasks=True)  # session ends first
+    await advance(hass, freezer, 2)
+    assert client.calls.count("live") == 2
