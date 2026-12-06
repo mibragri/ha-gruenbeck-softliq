@@ -2,7 +2,9 @@
 
 from typing import Any
 
-from homeassistant.components.binary_sensor import (
+# The package re-exports the class without declaring it (mypy attr-defined); its newer home
+# binary_sensor.const is not known to exist in the minimum HA 2026.3.
+from homeassistant.components.binary_sensor import (  # type: ignore[attr-defined]
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )

@@ -63,7 +63,8 @@ class ParameterSelect(GruenbeckEntity, SelectEntity):
     @property
     def current_option(self) -> str | None:
         """Option of the current raw value."""
-        return self._mapping.get(self.coordinator.data.parameters.get(self._param))
+        raw = self.coordinator.data.parameters.get(self._param)
+        return self._mapping.get(raw) if isinstance(raw, int) else None
 
     async def async_select_option(self, option: str) -> None:
         """Write the raw value of the option."""

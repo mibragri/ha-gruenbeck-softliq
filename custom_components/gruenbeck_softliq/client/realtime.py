@@ -195,7 +195,8 @@ class LiveSession:
             raise CloudConnectionError("no answer to the live handshake") from err
         if message.type != aiohttp.WSMsgType.TEXT:
             raise CloudConnectionError("live channel closed during the handshake")
-        first, _, rest = message.data.partition(RECORD_SEPARATOR)
+        data: str = message.data
+        first, _, rest = data.partition(RECORD_SEPARATOR)
         first = first or "{}"
         try:
             answer = json.loads(first)

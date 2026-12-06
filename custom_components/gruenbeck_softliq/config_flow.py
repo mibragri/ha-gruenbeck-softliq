@@ -26,6 +26,8 @@ from .client import (
 from .const import CONF_DEVICE_ID, CONF_TOKENS, DOMAIN, OLD_DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+# Form schemas stay voluptuous: HA 2026.10 types them as probatio.Schema, but takes voluptuous at
+# runtime, and the minimum HA 2026.3 is not known to ship probatio. Hence the arg-type ignores below.
 CREDENTIALS_SCHEMA = vol.Schema(
     {vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWORD): str}
 )
@@ -96,7 +98,8 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="credentials",
             data_schema=self.add_suggested_values_to_schema(
-                CREDENTIALS_SCHEMA, {CONF_USERNAME: username} if username else {}
+                CREDENTIALS_SCHEMA,
+                {CONF_USERNAME: username} if username else {},  # type: ignore[arg-type]
             ),
             errors=errors,
         )
@@ -150,7 +153,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self._create(chosen)
         return self.async_show_form(
             step_id="device",
-            data_schema=vol.Schema(
+            data_schema=vol.Schema(  # type: ignore[arg-type]
                 {
                     vol.Required(CONF_DEVICE_ID): vol.In(
                         {d.id: d.name for d in self._devices}
@@ -198,7 +201,7 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),  # type: ignore[arg-type]
             description_placeholders={"username": entry.data[CONF_USERNAME]},
             errors=errors,
         )
@@ -227,7 +230,8 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                CREDENTIALS_SCHEMA, {CONF_USERNAME: entry.data[CONF_USERNAME]}
+                CREDENTIALS_SCHEMA,
+                {CONF_USERNAME: entry.data[CONF_USERNAME]},  # type: ignore[arg-type]
             ),
             errors=errors,
         )
