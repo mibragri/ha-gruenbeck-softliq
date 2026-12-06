@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+LIVE_STOP_TIMEOUT_S = 10.0  # as long as HA itself waits for an entry's tasks on unload
 
 
 @dataclass(frozen=True)
@@ -290,7 +291,19 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             self._live_unsub()
             self._live_unsub = None
 
-    async def async_shutdown(self) -> None:
+    async def async_stop_live(self) -> None:
+        """Stop the live loop; a running session is cancelled and waited for, so it can still leave the device.
+
+        Called from async_unload_entry: HA detaches the HTTP session in an unload callback, which runs
+        before background tasks are cancelled, and realtime/leave needs the session.
+        """
         self._shutdown = True
         self._cancel_live()
+        task, self._live_task = self._live_task, None
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.wait({task}, timeout=LIVE_STOP_TIMEOUT_S)
+
+    async def async_shutdown(self) -> None:
+        await self.async_stop_live()
         await super().async_shutdown()

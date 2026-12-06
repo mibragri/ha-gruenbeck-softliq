@@ -62,4 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) ->
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        # Before the unload callbacks detach the HTTP session: a running live session must still leave.
+        await entry.runtime_data.async_stop_live()
+    return unloaded

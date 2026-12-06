@@ -45,6 +45,10 @@ class FakeClient:
         self.calls: list[str] = []
         self.written: list[dict[str, Any]] = []
         self.extra_recent: list[dict[str, Any]] = []
+        self.detached = False  # like the entry's HTTP session after HA detached it on unload
+
+    def detach(self) -> None:
+        self.detached = True
 
     def _record(self, name: str) -> None:
         self.calls.append(name)
@@ -90,6 +94,8 @@ class FakeClient:
             try:
                 await self.live_gate.wait()
             except asyncio.CancelledError:
+                # The real session sends realtime/leave here, but only while the HTTP session is attached.
+                self.calls.append("leave_skipped" if self.detached else "leave")
                 if self.live_cancel_error is not None:
                     raise self.live_cancel_error from None
                 raise
@@ -116,10 +122,20 @@ def entry() -> MockConfigEntry:
     )
 
 
+def fake_create_client(client: FakeClient):
+    """Stand-in for _create_client: like the real session, the client is detached by an unload callback."""
+
+    def create(hass, entry):
+        entry.async_on_unload(client.detach)
+        return client
+
+    return create
+
+
 @pytest.fixture
 async def setup_integration(hass, entry, client):
     entry.add_to_hass(hass)
-    with patch("custom_components.gruenbeck_softliq._create_client", return_value=client):
+    with patch("custom_components.gruenbeck_softliq._create_client", side_effect=fake_create_client(client)):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     yield entry
