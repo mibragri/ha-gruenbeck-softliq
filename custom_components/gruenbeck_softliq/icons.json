@@ -1,0 +1,133 @@
+{
+  "entity": {
+    "sensor": {
+      "salt_range": {
+        "default": "mdi:shaker-outline"
+      },
+      "salt_consumption": {
+        "default": "mdi:shaker"
+      },
+      "remaining_capacity": {
+        "default": "mdi:water-percent"
+      },
+      "regeneration_counter": {
+        "default": "mdi:counter"
+      },
+      "regeneration_step": {
+        "default": "mdi:autorenew",
+        "state": {
+          "inactive": "mdi:autorenew-off",
+          "fill_salt_tank": "mdi:shaker",
+          "salting": "mdi:shaker-outline",
+          "displacement": "mdi:swap-horizontal",
+          "backwashing": "mdi:rotate-left",
+          "washing_out": "mdi:water-sync",
+          "other": "mdi:help-circle-outline"
+        }
+      },
+      "regeneration_step_remaining": {
+        "default": "mdi:timer-sand"
+      },
+      "raw_water_hardness": {
+        "default": "mdi:water-opacity"
+      },
+      "soft_water_hardness": {
+        "default": "mdi:water-outline"
+      }
+    },
+    "select": {
+      "operation_mode": {
+        "default": "mdi:tune-variant"
+      },
+      "operation_mode_mo": {
+        "default": "mdi:calendar-week"
+      },
+      "operation_mode_tu": {
+        "default": "mdi:calendar-week"
+      },
+      "operation_mode_we": {
+        "default": "mdi:calendar-week"
+      },
+      "operation_mode_th": {
+        "default": "mdi:calendar-week"
+      },
+      "operation_mode_fr": {
+        "default": "mdi:calendar-week"
+      },
+      "operation_mode_sa": {
+        "default": "mdi:calendar-week"
+      },
+      "operation_mode_su": {
+        "default": "mdi:calendar-week"
+      },
+      "regeneration_mode": {
+        "default": "mdi:calendar-clock"
+      },
+      "hardness_unit": {
+        "default": "mdi:ruler"
+      }
+    },
+    "number": {
+      "raw_water_hardness_setting": {
+        "default": "mdi:water-opacity"
+      },
+      "soft_water_hardness_setting": {
+        "default": "mdi:water-outline"
+      }
+    },
+    "switch": {
+      "daylight_saving_time": {
+        "default": "mdi:sun-clock",
+        "state": {
+          "off": "mdi:sun-clock-outline"
+        }
+      },
+      "buzzer": {
+        "default": "mdi:volume-high",
+        "state": {
+          "off": "mdi:volume-off"
+        }
+      },
+      "push_notifications": {
+        "default": "mdi:bell-ring",
+        "state": {
+          "off": "mdi:bell-off"
+        }
+      },
+      "email_notifications": {
+        "default": "mdi:email",
+        "state": {
+          "off": "mdi:email-off"
+        }
+      }
+    },
+    "time": {
+      "regeneration_time_mo": {
+        "default": "mdi:clock-outline"
+      },
+      "regeneration_time_tu": {
+        "default": "mdi:clock-outline"
+      },
+      "regeneration_time_we": {
+        "default": "mdi:clock-outline"
+      },
+      "regeneration_time_th": {
+        "default": "mdi:clock-outline"
+      },
+      "regeneration_time_fr": {
+        "default": "mdi:clock-outline"
+      },
+      "regeneration_time_sa": {
+        "default": "mdi:clock-outline"
+      },
+      "regeneration_time_su": {
+        "default": "mdi:clock-outline"
+      }
+    },
+    "button": {
+      "regenerate": {
+        "default": "mdi:autorenew"
+      }
+    }
+  }
+}
