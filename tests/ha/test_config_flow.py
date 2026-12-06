@@ -1,0 +1,126 @@
+"""Setup, credential takeover from gruenbeck_cloud, reauth and reconfigure."""
+from dataclasses import replace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.const import CONF_DEVICE_ID, CONF_TOKENS, DOMAIN, OLD_DOMAIN
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.data_entry_flow import FlowResultType
+
+VALIDATE = "custom_components.gruenbeck_softliq.config_flow.validate_account"
+SETUP = "custom_components.gruenbeck_softliq.async_setup_entry"
+CREDS = {CONF_USERNAME: "owner@example.invalid", CONF_PASSWORD: "correct-password"}
+
+
+@pytest.fixture(autouse=True)
+def no_setup():
+    with patch(SETUP, return_value=True):
+        yield
+
+
+async def start(hass):
+    return await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+
+
+async def test_credentials_flow(hass, client):
+    result = await start(hass)
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "credentials"
+    with patch(VALIDATE, AsyncMock(return_value=[client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {**CREDS, CONF_DEVICE_ID: "dev-0001"}
+    assert result["result"].unique_id == "dev-0001"
+
+
+async def test_takeover_copies_old_credentials(hass, client):
+    MockConfigEntry(domain=OLD_DOMAIN, data={CONF_USERNAME: "old@example.invalid", CONF_PASSWORD: "old-secret", "device_id": "x"}).add_to_hass(hass)
+    result = await start(hass)
+    assert result["type"] is FlowResultType.MENU
+    validate = AsyncMock(return_value=[client.device_data])
+    with patch(VALIDATE, validate):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "takeover"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_USERNAME] == "old@example.invalid"
+    assert result["data"][CONF_PASSWORD] == "old-secret"
+    assert validate.await_args.args[1:] == ("old@example.invalid", "old-secret")
+
+
+async def test_takeover_with_rejected_credentials_asks(hass):
+    MockConfigEntry(domain=OLD_DOMAIN, data={CONF_USERNAME: "old@example.invalid", CONF_PASSWORD: "old-secret"}).add_to_hass(hass)
+    result = await start(hass)
+    with patch(VALIDATE, AsyncMock(side_effect=AuthError("x"))):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "takeover"})
+    assert result["step_id"] == "credentials" and result["errors"] == {"base": "invalid_auth"}
+    schema_defaults = {str(k): k.description for k in result["data_schema"].schema}
+    assert schema_defaults[CONF_USERNAME] == {"suggested_value": "old@example.invalid"}
+    assert not schema_defaults[CONF_PASSWORD]
+
+
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [(AuthError("x"), "invalid_auth"), (CloudConnectionError("x"), "cannot_connect"), (LoginPageChangedError("x"), "login_page_changed"), (RuntimeError("x"), "unknown")],
+)
+async def test_errors(hass, error, key):
+    result = await start(hass)
+    with patch(VALIDATE, AsyncMock(side_effect=error)):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["errors"] == {"base": key}
+
+
+async def test_no_devices(hass):
+    result = await start(hass)
+    with patch(VALIDATE, AsyncMock(return_value=[])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["errors"] == {"base": "no_devices"}
+
+
+async def test_choose_between_devices(hass, client):
+    second = replace(client.device_data, id="dev-0002", name="Second")
+    result = await start(hass)
+    with patch(VALIDATE, AsyncMock(return_value=[client.device_data, second])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+        assert result["step_id"] == "device"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_DEVICE_ID: "dev-0002"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["data"][CONF_DEVICE_ID] == "dev-0002"
+
+
+async def test_already_configured(hass, entry, client):
+    entry.add_to_hass(hass)
+    result = await start(hass)
+    with patch(VALIDATE, AsyncMock(return_value=[client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+
+
+async def test_reauth(hass, entry, client):
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKENS: {"access_token": "a"}})
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+    with patch(VALIDATE, AsyncMock(return_value=[client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSWORD: "new-password"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    assert entry.data[CONF_PASSWORD] == "new-password"
+    assert entry.data[CONF_TOKENS] is None
+
+
+async def test_reauth_wrong_account(hass, entry, client):
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    other = replace(client.device_data, id="dev-9999")
+    with patch(VALIDATE, AsyncMock(return_value=[other])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSWORD: "x"})
+    assert result["reason"] == "wrong_account"
+
+
+async def test_reconfigure(hass, entry, client):
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    with patch(VALIDATE, AsyncMock(return_value=[client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_USERNAME: "new@example.invalid", CONF_PASSWORD: "p"})
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_USERNAME] == "new@example.invalid"
