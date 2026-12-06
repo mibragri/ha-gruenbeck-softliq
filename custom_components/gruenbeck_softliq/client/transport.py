@@ -14,6 +14,7 @@ from yarl import URL
 
 from .const import MIN_REQUEST_GAP_S, REQUEST_TIMEOUT_S
 from .errors import CloudConnectionError, CloudResponseError, RateLimitedError
+from .redact import mask
 
 _LOGGER = logging.getLogger(__name__)
 MAX_RETRY_AFTER_S = 300.0
@@ -44,9 +45,7 @@ def safe_path(url: str, secrets: Iterable[str] = ()) -> str:
     Every given secret (the full device id, which may contain "/") is replaced first;
     then the segment after /devices/ is masked in case no id was given.
     """
-    path = URL(url).path
-    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
-        path = path.replace(secret, "<device>")
+    path = mask(URL(url).path, secrets, "<device>")
     return re.sub(r"(/devices/)[^/]+", r"\1<device>", path)
 
 
