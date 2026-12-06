@@ -36,3 +36,15 @@ async def test_diagnostics_redacted(hass, hass_client, entry, client):
     assert result["live"]["ok"] is False
     assert result["recent_responses"]
     assert any(r["path"] == "/api/realtime/negotiate" for r in result["recent_responses"])
+
+
+async def test_short_secrets_do_not_mangle_values(hass, hass_client, entry, client):
+    """A secret shorter than 6 characters would replace parts of ordinary values; keys still redact it."""
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "password": "00"})
+    with patch("custom_components.gruenbeck_softliq._create_client", return_value=client):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    result = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert result["parameters"]["pregmo1"] == "02:00"
+    assert result["entry"]["password"] == "**REDACTED**"
