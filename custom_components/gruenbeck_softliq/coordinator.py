@@ -10,11 +10,24 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .client import AuthError, DailyUsage, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice
-from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR
-from .schedule import REST_INTERVAL_S, backoff_interval, history_due
+from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR, ISSUE_LIVE_FAULT
+from .schedule import (
+    LIVE_ACTIVE_DELAY_S,
+    LIVE_DURATION_S,
+    LIVE_FIRST_DELAY_S,
+    LIVE_INTERVAL_S,
+    REST_INTERVAL_S,
+    backoff_interval,
+    history_due,
+    needs_repair,
+    next_live_delay,
+)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -98,6 +111,81 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                     "date": error.date.isoformat() if error.date else None,
                 })
         self._errors_primed = True
+
+    @property
+    def _issue_id(self) -> str:
+        return f"{ISSUE_LIVE_FAULT}_{self.config_entry.entry_id}"
+
+    @callback
+    def start_live(self) -> None:
+        self._schedule_live(LIVE_FIRST_DELAY_S)
+
+    @callback
+    def request_live_soon(self) -> None:
+        """Run a live session right away, e.g. after starting a regeneration."""
+        self._schedule_live(LIVE_ACTIVE_DELAY_S)
+
+    @callback
+    def _schedule_live(self, delay: float) -> None:
+        self._cancel_live()
+        self._live_unsub = async_call_later(self.hass, delay, self._live_due)
+
+    @callback
+    def _live_due(self, _now: datetime) -> None:
+        self._live_unsub = None
+        self.config_entry.async_create_background_task(self.hass, self._run_live(), f"{DOMAIN} live session")
+
+    async def _run_live(self) -> None:
+        if self.data is None:
+            self._schedule_live(LIVE_INTERVAL_S)
+            return
+        try:
+            values = await self.client.live(self.device_id, self.data.device.serial, LIVE_DURATION_S)
+        except AuthError:
+            self.config_entry.async_start_reauth(self.hass)
+            return
+        except GruenbeckError as err:
+            self._live_failed(err)
+        else:
+            self._live_succeeded(values)
+        self._schedule_live(next_live_delay(self.data.live_ok, self.data.realtime))
+
+    @callback
+    def _publish(self, data: SoftenerData) -> None:
+        """Update entities without rescheduling REST polling (async_set_updated_data would)."""
+        self.data = data
+        self.async_update_listeners()
+
+    @callback
+    def _live_succeeded(self, values: dict[str, Any]) -> None:
+        if not self.data.live_ok and self.data.live_fault_since is not None:
+            _LOGGER.info("Live connection works again")
+        self._publish(replace(
+            self.data,
+            realtime={**self.data.realtime, **values},
+            live_ok=True,
+            last_live=dt_util.utcnow(),
+            live_fault_since=None,
+        ))
+        ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+
+    @callback
+    def _live_failed(self, err: GruenbeckError) -> None:
+        now = dt_util.utcnow()
+        since = self.data.live_fault_since or now
+        if self.data.live_fault_since is None:
+            _LOGGER.warning("Live session failed: %s", err)
+        self._publish(replace(self.data, live_ok=False, live_fault_since=since))
+        if needs_repair(since, now):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_LIVE_FAULT,
+                translation_placeholders={"name": self.data.device.name},
+            )
 
     @callback
     def _cancel_live(self) -> None:
