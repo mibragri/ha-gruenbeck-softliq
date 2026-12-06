@@ -170,8 +170,9 @@ async def test_invalidate_forces_refresh(session, endpoints, state):
 )
 def test_parse_settings_rejects_foreign_tenant(tenant):
     html = (
-        'var SETTINGS = {"csrf":"c","transId":"t","sanitizerPolicy":sanitize,"hosts":{"tenant":"%s","policy":"P"}};\n'
-        % tenant
+        'var SETTINGS = {"csrf":"c","transId":"t","sanitizerPolicy":sanitize,"hosts":{"tenant":"'
+        + tenant
+        + '","policy":"P"}};\n'
     )
     with pytest.raises(LoginPageChangedError):
         parse_settings(html)

@@ -13,6 +13,7 @@ from custom_components.gruenbeck_softliq.client.errors import (
     CloudConnectionError,
     CloudResponseError,
     LiveNoDataError,
+    LiveStartError,
 )
 from custom_components.gruenbeck_softliq.client.realtime import (
     LiveSession,
@@ -141,8 +142,6 @@ async def test_cancel_with_failing_leave_stays_cancelled(live, state, monkeypatc
 
 
 async def test_enter_500_is_a_live_start_error(live, state):
-    from custom_components.gruenbeck_softliq.client.errors import LiveStartError
-
     state.realtime_enter_status = 503
     with pytest.raises(LiveStartError) as err:
         await live.collect("dev-0001", "SN0000TEST", 0.5)
