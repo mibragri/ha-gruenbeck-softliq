@@ -168,10 +168,6 @@ class Auth:
         self._lock = asyncio.Lock()
         self._login_failure: GruenbeckError | None = None
 
-    @property
-    def tokens(self) -> TokenSet | None:
-        return self._tokens
-
     def _login_url(self, path: str) -> str:
         """Login-host URL for path; refuses anything that would leave the login host."""
         url = self._endpoints.login + path
@@ -186,28 +182,28 @@ class Auth:
 
     async def access_token(self) -> str:
         async with self._lock:
-            if self._tokens is None:
-                await self._login()
-            elif self._tokens.needs_refresh(self._clock()):
+            tokens = self._tokens
+            if tokens is None:
+                tokens = await self._login()
+            elif tokens.needs_refresh(self._clock()):
                 try:
-                    await self._refresh()
+                    tokens = await self._refresh(tokens)
                 except AuthError:
                     _LOGGER.info("Token refresh was rejected, signing in again")
-                    await self._login()
-            assert self._tokens is not None
-            return self._tokens.access_token
+                    tokens = await self._login()
+            return tokens.access_token
 
-    async def _login(self) -> None:
+    async def _login(self) -> TokenSet:
         """Sign in; a rejected or failed sign-in is remembered and raised again without contacting the cloud."""
         if self._login_failure is not None:
             raise type(self._login_failure)(str(self._login_failure))
         try:
-            await self._sign_in()
+            return await self._sign_in()
         except (AuthError, LoginPageChangedError) as err:
             self._login_failure = err
             raise
 
-    async def _sign_in(self) -> None:
+    async def _sign_in(self) -> TokenSet:
         login = self._endpoints.login
         self._transport.session.cookie_jar.clear()
         verifier, challenge = pkce_pair()
@@ -220,12 +216,12 @@ class Auth:
         page = await self._transport.request("GET", login + AUTHORIZE_PATH, params=params, headers=HTML_HEADERS)
         settings = parse_settings(page.text)
         try:
-            await self._send_password(settings, verifier)
+            return await self._send_password(settings, verifier)
         except CloudResponseError as err:
             # The password has been sent: an automatic retry would send it again. Network errors pass.
             raise LoginPageChangedError(f"sign-in step answered unexpectedly (HTTP {err.status})") from err
 
-    async def _send_password(self, settings: dict[str, str], verifier: str) -> None:
+    async def _send_password(self, settings: dict[str, str], verifier: str) -> TokenSet:
         login = self._endpoints.login
         tenant = settings["tenant"]
         flow = {"tx": settings["trans_id"], "p": settings["policy"]}
@@ -268,11 +264,9 @@ class Auth:
             },
             headers=TOKEN_HEADERS,
         )
-        self._store(response.json(), tenant)
+        return self._store(response.json(), tenant)
 
-    async def _refresh(self) -> None:
-        tokens = self._tokens
-        assert tokens is not None
+    async def _refresh(self, tokens: TokenSet) -> TokenSet:
         response = await self._transport.request(
             "POST",
             self._login_url(f"{tokens.tenant}/oauth2/v2.0/token"),
@@ -291,9 +285,9 @@ class Auth:
         body = response.json()
         if not isinstance(body, dict) or "access_token" not in body:
             raise AuthError("Grünbeck rejected the refresh token")
-        self._store(body, tokens.tenant)
+        return self._store(body, tokens.tenant)
 
-    def _store(self, body: Any, tenant: str) -> None:
+    def _store(self, body: Any, tenant: str) -> TokenSet:
         if not isinstance(body, dict) or "access_token" not in body:
             raise CloudResponseError(200, "token answer without access_token")
         try:
@@ -304,6 +298,8 @@ class Auth:
         except (KeyError, TypeError, ValueError) as err:
             raise CloudResponseError(200, "token answer without expiry") from err
         refresh = body.get("refresh_token") or (self._tokens.refresh_token if self._tokens else "")
-        self._tokens = TokenSet(str(body["access_token"]), str(refresh), expires_on, tenant)
+        tokens = TokenSet(str(body["access_token"]), str(refresh), expires_on, tenant)
+        self._tokens = tokens
         if self._on_tokens is not None:
-            self._on_tokens(self._tokens)
+            self._on_tokens(tokens)
+        return tokens

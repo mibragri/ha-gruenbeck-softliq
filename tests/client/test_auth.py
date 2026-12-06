@@ -157,7 +157,7 @@ async def test_non_json_rejection_on_refresh_is_auth_error(session, endpoints, s
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
     auth = make_auth(session, endpoints, state, tokens=tokens)
     with pytest.raises(AuthError):
-        await auth._refresh()
+        await auth._refresh(tokens)
 
 
 async def test_logs_hold_no_secrets(session, endpoints, state, caplog):
