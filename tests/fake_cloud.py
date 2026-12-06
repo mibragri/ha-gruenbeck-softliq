@@ -45,6 +45,7 @@ class FakeState:
     rate_limit_next: int = 0
     patch_mismatch: bool = False
     patch_error: bool = False
+    patch_echo: dict[str, Any] = field(default_factory=dict)  # overrides values in the PATCH answer
     push_live: bool = True
     expires_in: int = 3600
     challenge: str = ""
@@ -184,7 +185,7 @@ async def patch_parameters(request):
         return web.json_response({"error": {"type": "InvalidParameterValue"}}, status=500)
     if not state.patch_mismatch:
         state.parameters.update(changes)
-    return web.json_response(state.parameters)
+    return web.json_response({**state.parameters, **state.patch_echo})
 
 
 async def salt(request):

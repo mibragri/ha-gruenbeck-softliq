@@ -115,3 +115,23 @@ async def test_error_for_device_id_with_slash_hides_the_whole_id(api, state):
     assert err.value.status == 503
     assert "SN0000SLASH" not in str(err.value) and "softliQ.D" not in str(err.value)
     assert "/api/devices/<device>/parameters" in str(err.value)
+
+
+@pytest.mark.parametrize(
+    ("sent", "echo"),
+    [({"pregmo1": "02:00"}, {"pregmo1": "2:00"}), ({"prawhard": 22}, {"prawhard": 22.0})],
+)
+async def test_set_parameters_accepts_equivalent_echo(api, state, sent, echo):
+    state.patch_echo = echo
+    assert await api.set_parameters("dev-0001", sent)
+
+
+@pytest.mark.parametrize(
+    ("sent", "echo"),
+    [({"pallowpushnotification": False}, {"pallowpushnotification": 0}), ({"prawhard": 1}, {"prawhard": True}),
+     ({"pregmo1": "02:00"}, {"pregmo1": "02:30"}), ({"pregmo1": "--:--"}, {"pregmo1": "00:00"})],
+)
+async def test_set_parameters_rejects_different_echo(api, state, sent, echo):
+    state.patch_echo = echo
+    with pytest.raises(WriteError):
+        await api.set_parameters("dev-0001", sent)

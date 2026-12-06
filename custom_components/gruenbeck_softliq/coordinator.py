@@ -244,8 +244,10 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError("Grünbeck sign-in required") from err
         except WriteError as err:
+            await self.async_request_refresh()  # the device may have changed anyway: show what it really has
             raise HomeAssistantError(f"Grünbeck did not confirm the change: {err}") from err
         except GruenbeckError as err:
+            await self.async_request_refresh()
             raise HomeAssistantError(f"Grünbeck cloud error: {err}") from err
         self._publish(replace(self.data, parameters={**self.data.parameters, **confirmed}))
         await self.async_request_refresh()

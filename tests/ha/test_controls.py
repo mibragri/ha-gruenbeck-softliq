@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.gruenbeck_softliq.client import WriteError
+from custom_components.gruenbeck_softliq.client import CloudConnectionError, WriteError
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -31,6 +31,18 @@ async def test_failed_write_keeps_state(hass, setup_integration, client):
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "eco"}, blocking=True)
     assert hass.states.get(eid).state == "comfort"
+
+
+@pytest.mark.parametrize("error", [WriteError("the device reports pmode=1 instead of 3"), CloudConnectionError("timeout")])
+async def test_failed_write_shows_the_real_value(hass, setup_integration, client, error):
+    """The device may have changed although the write was not confirmed: read it back."""
+    eid = entity_id(hass, "select", "operation_mode")
+    client.write_error = error
+    client.params["pmode"] = 1
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "power"}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "eco"
 
 
 async def test_number_and_switch(hass, setup_integration, client):

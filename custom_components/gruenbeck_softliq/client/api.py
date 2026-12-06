@@ -8,7 +8,7 @@ from typing import Any
 from .auth import Auth
 from .const import API_VERSION, PRODUCTION, USER_AGENT_APP, Endpoints
 from .errors import CloudResponseError, LiveStartError, WriteError
-from .models import DailyUsage, SoftenerDevice, parse_history
+from .models import DailyUsage, SoftenerDevice, parse_history, parse_hhmm
 from .transport import Response, Transport, safe_path
 
 API_HEADERS = {
@@ -25,6 +25,22 @@ def _body(text: str) -> Any:
         return json.loads(text) if text else None
     except ValueError:
         return text[:500]
+
+
+def same_value(sent: Any, echoed: Any) -> bool:
+    """Whether the device's read-back means the value that was written.
+
+    Booleans compare strictly, numbers numerically (1 == 1.0), "HH:MM" strings as times ("2:00" == "02:00").
+    """
+    if isinstance(sent, bool) or isinstance(echoed, bool):
+        return type(sent) is type(echoed) and sent == echoed
+    if isinstance(sent, (int, float)) and isinstance(echoed, (int, float)):
+        return sent == echoed
+    if isinstance(sent, str) and isinstance(echoed, str):
+        sent_time, echoed_time = parse_hhmm(sent), parse_hhmm(echoed)
+        if sent_time is not None and echoed_time is not None:
+            return sent_time == echoed_time
+    return sent == echoed
 
 
 class Api:
@@ -100,7 +116,7 @@ class Api:
             reason = error.get("type", "unknown") if isinstance(error, dict) else f"HTTP {response.status}"
             raise WriteError(f"the cloud refused {sorted(changes)}: {reason}")
         for key, value in changes.items():
-            if body.get(key) != value:
+            if not same_value(value, body.get(key)):
                 raise WriteError(f"the device reports {key}={body.get(key)!r} instead of {value!r}")
         return body
 
