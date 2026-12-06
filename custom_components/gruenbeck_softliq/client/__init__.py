@@ -1,6 +1,4 @@
 """Grünbeck cloud client. Imports nothing from Home Assistant, so it can become a separate library unchanged."""
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import Any
 

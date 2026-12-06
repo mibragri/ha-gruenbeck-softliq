@@ -1,6 +1,4 @@
 """Raw and soft water hardness settings."""
-from __future__ import annotations
-
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant

@@ -1,6 +1,4 @@
 """The entry's client session is owned by HA: auto cleanup on, own cookie jar."""
-from __future__ import annotations
-
 from unittest.mock import MagicMock, patch
 
 import aiohttp

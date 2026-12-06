@@ -1,6 +1,4 @@
 """HA-side fixtures: a fake client instead of the cloud, a config entry, setup and teardown."""
-from __future__ import annotations
-
 import asyncio
 import json
 from pathlib import Path

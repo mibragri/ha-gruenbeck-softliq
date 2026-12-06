@@ -1,6 +1,4 @@
 """HTTP access to the cloud: one request at a time, a minimum gap, 429 handling."""
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass

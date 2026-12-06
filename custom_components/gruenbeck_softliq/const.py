@@ -1,6 +1,4 @@
 """Constants of the Home Assistant side."""
-from __future__ import annotations
-
 from typing import Final
 
 DOMAIN: Final = "gruenbeck_softliq"

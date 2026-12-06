@@ -1,6 +1,4 @@
 """Fixed values of the Grünbeck cloud protocol."""
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 CLIENT_ID = "5a83cc16-ffb1-42e9-9859-9fbf07f36df8"
