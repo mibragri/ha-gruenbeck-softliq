@@ -1,0 +1,57 @@
+"""One live session against the fake cloud."""
+import asyncio
+import json
+
+import pytest
+
+from custom_components.gruenbeck_softliq.client.api import Api
+from custom_components.gruenbeck_softliq.client.auth import Auth
+from custom_components.gruenbeck_softliq.client.errors import CloudResponseError, LiveNoDataError
+from custom_components.gruenbeck_softliq.client.realtime import LiveSession, parse_frames
+from custom_components.gruenbeck_softliq.client.transport import Transport
+
+RS = "\x1e"
+
+
+def frame(payload):
+    return json.dumps(payload) + RS
+
+
+def test_parse_frames():
+    text = (
+        frame({"type": 6})
+        + frame({"type": 1, "target": "SendMessageToDevice", "arguments": [{"id": "S1", "mflow1": 0.4}]})
+        + frame({"type": 1, "target": "SendMessageToDevice", "arguments": [{"id": "OTHER", "mflow1": 9}]})
+        + frame({"type": 1, "target": "Unknown", "arguments": [{"id": "S1", "x": 1}]})
+        + "not json" + RS
+    )
+    assert parse_frames(text, "S1") == ({"mflow1": 0.4}, False)
+    assert parse_frames(frame({"type": 7}), "S1") == ({}, True)
+
+
+@pytest.fixture
+def live(session, endpoints, state):
+    transport = Transport(session, min_gap=0)
+    api = Api(transport, Auth(transport, state.username, state.password, endpoints=endpoints), endpoints)
+    return LiveSession(session, transport, api, endpoints)
+
+
+async def test_collect_returns_pushed_values(live, state):
+    values = await live.collect("dev-0001", "SN0000TEST", 0.5)
+    assert values == state.realtime
+    assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
+
+
+async def test_enter_500_is_reported_and_socket_closed(live, state):
+    state.realtime_enter_status = 500
+    with pytest.raises(CloudResponseError) as err:
+        await live.collect("dev-0001", "SN0000TEST", 0.5)
+    assert err.value.status == 500
+    await asyncio.sleep(0.1)
+    assert state.sockets == []
+
+
+async def test_no_values(live, state):
+    state.push_live = False
+    with pytest.raises(LiveNoDataError):
+        await live.collect("dev-0001", "SN0000TEST", 0.3)
