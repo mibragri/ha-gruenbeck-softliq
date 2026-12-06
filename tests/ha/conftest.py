@@ -41,15 +41,13 @@ class FakeClient:
         self.history_error: Exception | None = None
         self.regenerate_error: Exception | None = None
         self.live_gate: asyncio.Event | None = None
-        self.live_cancel_error: Exception | None = (
-            None  # raised instead of the cancellation, like a detached session
-        )
+        # Raised instead of the cancellation, like a detached session.
+        self.live_cancel_error: Exception | None = None
         self.calls: list[str] = []
         self.written: list[dict[str, Any]] = []
         self.extra_recent: list[dict[str, Any]] = []
-        self.detached = (
-            False  # like the entry's HTTP session after HA detached it on unload
-        )
+        # Like the entry's HTTP session after HA detached it on unload.
+        self.detached = False
 
     def detach(self) -> None:
         self.detached = True

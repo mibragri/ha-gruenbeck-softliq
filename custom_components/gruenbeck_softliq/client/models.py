@@ -155,9 +155,8 @@ class SoftenerDevice:
         return cls(
             id=str(data["id"]),
             serial=str(data["serialNumber"]),
-            name=str(
-                data.get("name") or data.get("series") or "softliQ"
-            ),  # never the serial: it ends up in titles and logs
+            # Never the serial: the name ends up in titles and logs.
+            name=str(data.get("name") or data.get("series") or "softliQ"),
             series=str(data.get("series") or ""),
             has_error=bool(data.get("hasError")),
             next_regeneration=_local_datetime(pick("nextRegeneration", "regMo1"), tz),

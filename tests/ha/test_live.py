@@ -263,9 +263,8 @@ async def test_stale_flow_from_an_earlier_session_does_not_keep_repeating(
     del client.realtime["mflow1"]  # the next session reports no flow value at all
     await advance(hass, freezer, 2)
     assert client.calls.count("live") == 2
-    assert (
-        setup_integration.runtime_data.data.realtime["mflow1"] == 0.6
-    )  # still shown from before
+    # still shown from before
+    assert setup_integration.runtime_data.data.realtime["mflow1"] == 0.6
     await advance(hass, freezer, 2)
     assert client.calls.count("live") == 2
 

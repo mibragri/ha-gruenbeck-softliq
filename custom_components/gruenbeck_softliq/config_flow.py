@@ -60,9 +60,8 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         self._username = ""
         self._password = ""
         self._devices: list[SoftenerDevice] = []
-        self._tokens: dict[str, Any] | None = (
-            None  # kept in the entry, so setup needs no second sign-in
-        )
+        # Kept in the entry, so setup needs no second sign-in.
+        self._tokens: dict[str, Any] | None = None
 
     def _old_entries(self) -> list[ConfigEntry]:
         return [

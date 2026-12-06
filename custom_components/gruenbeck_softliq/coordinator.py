@@ -240,9 +240,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @callback
     def _live_due(self, _now: datetime) -> None:
-        self._live_unsub = (
-            None  # shutdown cancels this timer, so it never fires after shutdown
-        )
+        # Shutdown cancels this timer, so it never fires after shutdown.
+        self._live_unsub = None
         if self._live_task is not None and not self._live_task.done():
             self._live_again = True  # a session is running; follow up when it ends
             return
@@ -359,9 +358,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             ) from err
         except WriteError as err:
             # The client cannot tell a refused value from an unconfirmed one, so no ServiceValidationError.
-            await (
-                self.async_request_refresh()
-            )  # the device may have changed anyway: show what it really has
+            # The device may have changed anyway: show what it really has.
+            await self.async_request_refresh()
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="write_not_confirmed",

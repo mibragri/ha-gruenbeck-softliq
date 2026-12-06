@@ -46,9 +46,8 @@ class FakeState:
     rate_limit_next: int = 0
     patch_mismatch: bool = False
     patch_error: bool = False
-    patch_echo: dict[str, Any] = field(
-        default_factory=dict
-    )  # overrides values in the PATCH answer
+    # overrides values in the PATCH answer
+    patch_echo: dict[str, Any] = field(default_factory=dict)
     push_live: bool = True
     expires_in: int = 3600
     challenge: str = ""
@@ -65,19 +64,15 @@ class FakeState:
     ws_silent: bool = False
     device_unavailable: bool = False  # every device path answers 503
     authorize_status: int = 200  # e.g. 503: the sign-in page is down
-    self_asserted_status: int | None = (
-        None  # e.g. 429: answered instead of checking the password
-    )
-    confirmed_status: int = (
-        302  # e.g. 200: an interstitial page instead of the redirect
-    )
+    # e.g. 429: answered instead of checking the password
+    self_asserted_status: int | None = None
+    # e.g. 200: an interstitial page instead of the redirect
+    confirmed_status: int = 302
     token_text: str | None = None  # a non-JSON answer to the code exchange
-    overrides: dict[str, tuple[int, str]] = field(
-        default_factory=dict
-    )  # path -> (status, body), answered as is
-    handshake: str = (
-        "{}" + RS
-    )  # the live channel's answer to the handshake, plus any frames in the same message
+    # path -> (status, body), answered as is
+    overrides: dict[str, tuple[int, str]] = field(default_factory=dict)
+    # the live channel's answer to the handshake, plus any frames in the same message
+    handshake: str = "{}" + RS
     close_after_handshake: bool = False
     close_after_enter: bool = False
 

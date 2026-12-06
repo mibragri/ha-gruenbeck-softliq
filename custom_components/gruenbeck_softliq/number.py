@@ -17,9 +17,8 @@ NUMBERS = (
     ("raw_water_hardness_setting", "prawhard"),
     ("soft_water_hardness_setting", "psetsoft"),
 )
-FRACTIONAL_UNITS = frozenset(
-    {3, 4}
-)  # °e and mol/m³ need a decimal place; °dH, °fH and ppm are whole numbers
+# °e and mol/m³ need a decimal place; °dH, °fH and ppm are whole numbers
+FRACTIONAL_UNITS = frozenset({3, 4})
 
 
 async def async_setup_entry(
