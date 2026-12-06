@@ -4,7 +4,7 @@ from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
 from custom_components.gruenbeck_softliq.client.errors import CloudConnectionError, CloudResponseError, RateLimitedError
-from custom_components.gruenbeck_softliq.client.transport import Transport, retry_after_seconds
+from custom_components.gruenbeck_softliq.client.transport import Transport, retry_after_seconds, safe_path
 
 
 @pytest.fixture
@@ -26,7 +26,15 @@ async def server():
     async def always(request):
         return web.Response(status=429, headers={"Retry-After": "1"})
 
+    async def device(request):
+        return web.Response(status=503, text="down")
+
+    async def badtext(request):
+        return web.Response(body=b"\xff\xfe\xfa", content_type="text/plain", charset="utf-8")
+
     app = web.Application()
+    app.router.add_get("/api/devices/{id}/x", device)
+    app.router.add_get("/badtext", badtext)
     app.router.add_get("/ok", ok)
     app.router.add_get("/boom", boom)
     app.router.add_get("/limited", limited)
@@ -101,3 +109,20 @@ def test_retry_after_is_clamped():
     assert retry_after_seconds({"Retry-After": "9999"}) == 300.0
     assert retry_after_seconds({"Retry-After": "soon"}) == 5.0
     assert retry_after_seconds({}) == 5.0
+
+
+async def test_error_message_hides_device_id(server, session):
+    with pytest.raises(CloudResponseError) as err:
+        await make(session, []).request("GET", str(server.make_url("/api/devices/SN123/x")))
+    assert "/api/devices/<device>/x" in str(err.value)
+    assert "SN123" not in str(err.value)
+
+
+async def test_undecodable_body_raises(server, session):
+    with pytest.raises(CloudResponseError):
+        await make(session, []).request("GET", str(server.make_url("/badtext")))
+
+
+def test_safe_path():
+    assert safe_path("https://h/api/devices/SN123/x?a=1") == "/api/devices/<device>/x"
+    assert safe_path("https://h/api/other") == "/api/other"
