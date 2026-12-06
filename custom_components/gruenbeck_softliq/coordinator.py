@@ -26,7 +26,7 @@ from .client import (
     SoftenerDevice,
     WriteError,
 )
-from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR, ISSUE_LIVE_FAULT
+from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR, ISSUE_LIVE_FAULT, live_fault_issue_id
 from .schedule import (
     LIVE_ACTIVE_DELAY_S,
     LIVE_DURATION_S,
@@ -166,7 +166,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
 
     @property
     def _issue_id(self) -> str:
-        return f"{ISSUE_LIVE_FAULT}_{self.config_entry.entry_id}"
+        return live_fault_issue_id(self.config_entry.entry_id)
 
     @callback
     def start_live(self) -> None:
