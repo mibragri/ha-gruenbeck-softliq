@@ -34,6 +34,6 @@ class GruenbeckEntity(CoordinatorEntity[GruenbeckCoordinator]):
     @property
     def available(self) -> bool:
         """Diagnostics with always_available stay available; live entities are unavailable while live values fail."""
-        if self.always_available:
-            return True
-        return super().available and (not self.live or self.coordinator.data.live_ok)
+        return self.always_available or (
+            super().available and (not self.live or self.coordinator.data.live_ok)
+        )
