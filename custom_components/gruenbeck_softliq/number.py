@@ -12,6 +12,7 @@ from .coordinator import GruenbeckCoordinator
 from .entity import GruenbeckEntity
 
 NUMBERS = (("raw_water_hardness_setting", "prawhard"), ("soft_water_hardness_setting", "psetsoft"))
+FRACTIONAL_UNITS = frozenset({3, 4})  # °e and mol/m³ need a decimal place; °dH, °fH and ppm are whole numbers
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
@@ -26,7 +27,6 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 0
     _attr_native_max_value = 1000  # ppm needs more than 100
-    _attr_native_step = 1
 
     def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str) -> None:
         super().__init__(coordinator, key)
@@ -37,8 +37,16 @@ class HardnessNumber(GruenbeckEntity, NumberEntity):
         return self.coordinator.data.parameters.get(self._param)
 
     @property
+    def _fractional(self) -> bool:
+        return self.coordinator.data.parameters.get("phunit") in FRACTIONAL_UNITS
+
+    @property
+    def native_step(self) -> float:
+        return 0.1 if self._fractional else 1
+
+    @property
     def native_unit_of_measurement(self) -> str | None:
         return HARDNESS_UNITS.get(self.coordinator.data.parameters.get("phunit") or 1)
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.coordinator.async_write({self._param: int(value)})
+        await self.coordinator.async_write({self._param: round(value, 1) if self._fractional else round(value)})

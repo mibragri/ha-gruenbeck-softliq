@@ -87,3 +87,24 @@ async def test_write_with_blocked_sign_in_starts_reauth(hass, setup_integration,
     with patch.object(setup_integration, "async_start_reauth") as reauth, pytest.raises(HomeAssistantError):
         await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "eco"}, blocking=True)
     reauth.assert_called_once()
+
+
+@pytest.mark.parametrize(("unit", "symbol"), [(4, "mol/m³"), (3, "°e")])
+async def test_fractional_hardness_units_keep_one_decimal(hass, setup_integration, client, unit, symbol):
+    client.params["phunit"] = unit
+    await setup_integration.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    num = entity_id(hass, "number", "raw_water_hardness_setting")
+    state = hass.states.get(num)
+    assert state.attributes["unit_of_measurement"] == symbol
+    assert state.attributes["step"] == 0.1
+    await hass.services.async_call("number", "set_value", {"entity_id": num, "value": 3.57}, blocking=True)
+    assert client.written[-1] == {"prawhard": 3.6}
+
+
+async def test_whole_hardness_units_write_integers(hass, setup_integration, client):
+    num = entity_id(hass, "number", "raw_water_hardness_setting")
+    assert hass.states.get(num).attributes["step"] == 1
+    await hass.services.async_call("number", "set_value", {"entity_id": num, "value": 22.0}, blocking=True)
+    assert client.written[-1] == {"prawhard": 22}
+    assert isinstance(client.written[-1]["prawhard"], int)
