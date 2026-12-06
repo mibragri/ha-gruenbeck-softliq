@@ -9,7 +9,7 @@ from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectio
 from custom_components.gruenbeck_softliq.const import DOMAIN, EVENT_ERROR
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 
@@ -100,3 +100,13 @@ async def test_history_error_keeps_device_available(hass, setup_integration, cli
     await coordinator.async_refresh()
     assert client.calls.count("water_history") == 2
     assert any(r.levelno == logging.INFO and r.getMessage() == "Grünbeck history available again" for r in caplog.records)
+
+
+async def test_new_firmware_version_reaches_the_device_registry(hass, setup_integration, client):
+    registry = dr.async_get(hass)
+    [device] = dr.async_entries_for_config_entry(registry, setup_integration.entry_id)
+    assert device.sw_version == client.device_data.software_version
+    client.device_data = replace(client.device_data, software_version="99.1", hardware_version="hw-9")
+    await setup_integration.runtime_data.async_refresh()
+    device = registry.async_get(device.id)
+    assert (device.sw_version, device.hw_version) == ("99.1", "hw-9")
