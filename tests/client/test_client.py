@@ -98,3 +98,18 @@ async def test_recent_responses_redacted_after_facade_run(session, endpoints, st
     text = repr(redact(entries, [device.serial, device.id]))
     for leaked in ("SN0000TEST", "dev-0001", "ws-token-fake", "access-1", "refresh-1"):
         assert leaked not in text
+
+
+async def test_live_sessions_do_not_push_rest_answers_out(session, endpoints, state):
+    client = GruenbeckClient(
+        session, state.username, state.password, endpoints=endpoints, min_gap=0
+    )
+    [device] = await client.devices()
+    await client.parameters(device.id)
+    for _ in range(6):  # 4 recorded calls each: more than the ring holds
+        await client.live(device.id, device.serial, 0.1)
+    entries = client.recent_responses()
+    by_path = {entry["path"]: entry for entry in entries}
+    assert by_path["/api/devices/dev-0001/parameters"]["body"] == state.parameters
+    live = [entry for entry in entries if "realtime" in entry["path"]]
+    assert live and all(entry["body"] is None for entry in live)

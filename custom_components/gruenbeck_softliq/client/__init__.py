@@ -111,5 +111,5 @@ class GruenbeckClient:
         return await self._live.collect(device_id, serial, duration)
 
     def recent_responses(self) -> list[dict[str, Any]]:
-        """The last REST answers, for diagnostics (not redacted here)."""
-        return list(self._api.recent)
+        """The last REST answers, then the last live-session calls (without body), for diagnostics (not redacted here)."""
+        return [*self._api.recent, *self._api.recent_live]

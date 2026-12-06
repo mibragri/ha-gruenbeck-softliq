@@ -2,13 +2,13 @@
 
 from collections import deque
 import json
-from typing import Any
+from typing import Any, NamedTuple
 
 from .auth import Auth
 from .const import API_VERSION, PRODUCTION, USER_AGENT_APP, Endpoints
 from .errors import CloudResponseError, LiveStartError, WriteError
 from .models import DailyUsage, SoftenerDevice, parse_hhmm, parse_history
-from .transport import Response, Transport, safe_path
+from .transport import Transport, safe_path
 
 API_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -24,6 +24,13 @@ def _body(text: str) -> Any:
         return json.loads(text) if text else None
     except ValueError:
         return text[:500]
+
+
+class Answer(NamedTuple):
+    """Status and body of one API answer. The body is parsed once: JSON, None when empty, else the text cut to 500 characters."""
+
+    status: int
+    body: Any
 
 
 def same_value(sent: Any, echoed: Any) -> bool:
@@ -52,7 +59,10 @@ class Api:
         self._transport = transport
         self._auth = auth
         self._base = endpoints.api
+        # REST answers with their bodies; live-session calls in their own ring, so frequent sessions
+        # cannot push the device and parameter answers out of the diagnostics.
         self.recent: deque[dict[str, Any]] = deque(maxlen=RECENT_RESPONSES)
+        self.recent_live: deque[dict[str, Any]] = deque(maxlen=RECENT_RESPONSES)
 
     async def _call(
         self,
@@ -62,22 +72,23 @@ class Api:
         device_id: str = "",
         json_body: Any = None,
         ok: tuple[int, ...] = (200,),
-    ) -> Response:
+        live: bool = False,
+    ) -> Answer:
         """device_id is the id inside path; errors and logs mask all of it, even when it contains "/".
 
-        A 401 renews the token once and repeats the call.
+        A 401 renews the token once and repeats the call. Live-session calls are recorded without body.
         """
         secrets = (device_id,) if device_id else ()
-        response = await self._send(method, path, secrets, json_body, ok)
-        if response.status == 401:
+        answer = await self._send(method, path, secrets, json_body, ok, live)
+        if answer.status == 401:
             self._auth.invalidate()
-            response = await self._send(method, path, secrets, json_body, ok)
-        if response.status == 401:
+            answer = await self._send(method, path, secrets, json_body, ok, live)
+        if answer.status == 401:
             raise CloudResponseError(
                 401,
                 f"{method} {safe_path(self._base + path, secrets)} unauthorized after token refresh",
             )
-        return response
+        return answer
 
     async def _send(
         self,
@@ -86,8 +97,10 @@ class Api:
         secrets: tuple[str, ...],
         json_body: Any,
         ok: tuple[int, ...],
-    ) -> Response:
+        live: bool,
+    ) -> Answer:
         token = await self._auth.access_token()
+        ring = self.recent_live if live else self.recent
         try:
             response = await self._transport.request(
                 method,
@@ -99,23 +112,24 @@ class Api:
                 secrets=secrets,
             )
         except CloudResponseError as err:
-            self.recent.append(
+            ring.append(
                 {"method": method, "path": path, "status": err.status, "body": None}
             )
             raise
-        self.recent.append(
+        answer = Answer(response.status, _body(response.text))
+        ring.append(
             {
                 "method": method,
                 "path": path,
-                "status": response.status,
-                "body": _body(response.text),
+                "status": answer.status,
+                "body": None if live else answer.body,
             }
         )
-        return response
+        return answer
 
     async def devices(self) -> list[SoftenerDevice]:
         """Softeners of the account (other device types are left out)."""
-        data = (await self._call("GET", "/api/devices")).json()
+        data = (await self._call("GET", "/api/devices")).body
         if not isinstance(data, list):
             raise CloudResponseError(200, "device list is not a list")
         return [
@@ -131,7 +145,7 @@ class Api:
                 await self._call(
                     "GET", f"/api/devices/{device_id}/", device_id=device_id
                 )
-            ).json()
+            ).body
         )
         if device.id != device_id:
             raise CloudResponseError(200, "the cloud answered for a different device")
@@ -143,7 +157,7 @@ class Api:
             await self._call(
                 "GET", f"/api/devices/{device_id}/parameters", device_id=device_id
             )
-        ).json()
+        ).body
         if not isinstance(data, dict):
             raise CloudResponseError(200, "parameters are not an object")
         return data
@@ -157,7 +171,7 @@ class Api:
                     f"/api/devices/{device_id}/measurements/salt",
                     device_id=device_id,
                 )
-            ).json()
+            ).body
         )
 
     async def water_history(self, device_id: str) -> list[DailyUsage]:
@@ -169,27 +183,26 @@ class Api:
                     f"/api/devices/{device_id}/measurements/water",
                     device_id=device_id,
                 )
-            ).json()
+            ).body
         )
 
     async def set_parameters(
         self, device_id: str, changes: dict[str, Any]
     ) -> dict[str, Any]:
         """Write and check that the answer reports every changed value."""
-        response = await self._call(
+        status, body = await self._call(
             "PATCH",
             f"/api/devices/{device_id}/parameters",
             device_id=device_id,
             json_body=changes,
             ok=(200, 500),
         )
-        body = _body(response.text)
-        if response.status != 200 or not isinstance(body, dict) or "error" in body:
+        if status != 200 or not isinstance(body, dict) or "error" in body:
             error = body.get("error") if isinstance(body, dict) else None
             reason = (
                 error.get("type", "unknown")
                 if isinstance(error, dict)
-                else f"HTTP {response.status}"
+                else f"HTTP {status}"
             )
             raise WriteError(f"the cloud refused {sorted(changes)}: {reason}")
         for key, value in changes.items():
@@ -217,6 +230,7 @@ class Api:
                 f"/api/devices/{device_id}/realtime/enter",
                 device_id=device_id,
                 ok=(200, 202),
+                live=True,
             )
         except CloudResponseError as err:
             if err.status >= 500:
@@ -225,13 +239,15 @@ class Api:
 
     async def realtime_refresh(self, device_id: str) -> dict[str, Any]:
         """Ask for current values; returns them if the answer carries any."""
-        response = await self._call(
-            "POST",
-            f"/api/devices/{device_id}/realtime/refresh",
-            device_id=device_id,
-            ok=(200, 202),
-        )
-        body = _body(response.text)
+        body = (
+            await self._call(
+                "POST",
+                f"/api/devices/{device_id}/realtime/refresh",
+                device_id=device_id,
+                ok=(200, 202),
+                live=True,
+            )
+        ).body
         return body if isinstance(body, dict) else {}
 
     async def realtime_leave(self, device_id: str) -> None:
@@ -241,11 +257,12 @@ class Api:
             f"/api/devices/{device_id}/realtime/leave",
             device_id=device_id,
             ok=(200, 202),
+            live=True,
         )
 
     async def negotiate(self) -> str:
         """Access token for the live channel."""
-        body = (await self._call("GET", "/api/realtime/negotiate")).json()
+        body = (await self._call("GET", "/api/realtime/negotiate", live=True)).body
         if not isinstance(body, dict) or not body.get("accessToken"):
             raise CloudResponseError(200, "negotiate answer without accessToken")
         return str(body["accessToken"])
