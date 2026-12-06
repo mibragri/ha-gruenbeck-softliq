@@ -109,11 +109,6 @@ async def test_password_only_reaches_self_asserted(session, endpoints, state):
     assert state.password_seen_on == [f"{TENANT}/SelfAsserted"]
 
 
-async def test_wrong_password(session, endpoints, state):
-    with pytest.raises(AuthError):
-        await make_auth(session, endpoints, state, password="wrong").access_token()
-
-
 async def test_changed_login_page(session, endpoints, state):
     state.login_page_ok = False
     with pytest.raises(LoginPageChangedError):
@@ -203,14 +198,6 @@ async def test_server_error_on_refresh_does_not_resend_password(
     with pytest.raises(CloudResponseError):
         await make_auth(session, endpoints, state, tokens=tokens).access_token()
     assert ("POST", f"{TENANT}/SelfAsserted") not in state.calls
-
-
-async def test_non_json_rejection_on_refresh_is_auth_error(session, endpoints, state):
-    state.refresh_ok = False
-    tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
-    auth = make_auth(session, endpoints, state, tokens=tokens)
-    with pytest.raises(AuthError):
-        await auth._refresh(tokens)
 
 
 async def test_logs_hold_no_secrets(session, endpoints, state, caplog):

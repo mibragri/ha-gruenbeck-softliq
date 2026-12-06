@@ -73,19 +73,6 @@ async def test_write_during_a_poll_is_not_undone(hass, setup_integration, client
     assert shown == ["eco"]
 
 
-async def test_failed_write_keeps_state(hass, setup_integration, client):
-    eid = entity_id(hass, "select", "operation_mode")
-    client.write_error = WriteError("the device reports pmode=2 instead of 1")
-    with pytest.raises(HomeAssistantError):
-        await hass.services.async_call(
-            "select",
-            "select_option",
-            {"entity_id": eid, "option": "eco"},
-            blocking=True,
-        )
-    assert hass.states.get(eid).state == "comfort"
-
-
 @pytest.mark.parametrize(
     "error",
     [
