@@ -1,6 +1,7 @@
 """Polling, live sessions and writes for one softener."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -59,6 +60,8 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._seen_errors: set[tuple[Any, ...]] = set()
         self._errors_primed = False
         self._live_unsub: Callable[[], None] | None = None
+        self._live_task: asyncio.Task[None] | None = None
+        self._live_again = False
 
     async def _async_update_data(self) -> SoftenerData:
         try:
@@ -133,7 +136,12 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
     @callback
     def _live_due(self, _now: datetime) -> None:
         self._live_unsub = None
-        self.config_entry.async_create_background_task(self.hass, self._run_live(), f"{DOMAIN} live session")
+        if self._live_task is not None and not self._live_task.done():
+            self._live_again = True  # a session is running; follow up when it ends
+            return
+        self._live_task = self.config_entry.async_create_background_task(
+            self.hass, self._run_live(), f"{DOMAIN} live session"
+        )
 
     async def _run_live(self) -> None:
         if self.data is None:
@@ -142,13 +150,18 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         try:
             values = await self.client.live(self.device_id, self.data.device.serial, LIVE_DURATION_S)
         except AuthError:
+            self._publish(replace(self.data, live_ok=False))
             self.config_entry.async_start_reauth(self.hass)
             return
         except GruenbeckError as err:
             self._live_failed(err)
         else:
             self._live_succeeded(values)
-        self._schedule_live(next_live_delay(self.data.live_ok, self.data.realtime))
+        if self._live_again:
+            self._live_again = False
+            self._schedule_live(LIVE_ACTIVE_DELAY_S)
+        else:
+            self._schedule_live(next_live_delay(self.data.live_ok, self.data.realtime))
 
     @callback
     def _publish(self, data: SoftenerData) -> None:
