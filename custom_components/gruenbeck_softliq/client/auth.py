@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import hashlib
 import json
 import logging
@@ -26,6 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 
 SETTINGS_RE = re.compile(r"^var SETTINGS = (.+);", re.MULTILINE)
 SANITIZER_RE = re.compile(r'"sanitizerPolicy":(.+),"hosts"')
+TENANT_RE = re.compile(r"^/[A-Za-z0-9._\-/]+$")
 BODY_CODE_RE = re.compile(r"code%3d([^%\"&<>\s]+)")
 
 HTML_HEADERS = {
@@ -59,12 +60,17 @@ AUTHORIZE_PARAMS = {
 }
 
 
+def _valid_tenant(tenant: str) -> bool:
+    """A tenant is a plain path on the login host: no host, userinfo or empty segments."""
+    return bool(TENANT_RE.match(tenant)) and "//" not in tenant
+
+
 @dataclass(frozen=True)
 class TokenSet:
     """Tokens of one sign-in; stored by the integration so a restart needs no new sign-in."""
 
-    access_token: str
-    refresh_token: str
+    access_token: str = field(repr=False)
+    refresh_token: str = field(repr=False)
     expires_on: float
     tenant: str
 
@@ -79,9 +85,10 @@ class TokenSet:
         if not data:
             return None
         try:
-            return cls(str(data["access_token"]), str(data["refresh_token"]), float(data["expires_on"]), str(data["tenant"]))
+            tokens = cls(str(data["access_token"]), str(data["refresh_token"]), float(data["expires_on"]), str(data["tenant"]))
         except (KeyError, TypeError, ValueError):
             return None
+        return tokens if _valid_tenant(tokens.tenant) else None
 
 
 def pkce_pair() -> tuple[str, str]:
@@ -99,7 +106,7 @@ def parse_settings(html: str) -> dict[str, str]:
     raw = SANITIZER_RE.sub(r'"sanitizerPolicy":"\1","hosts"', match.group(1))
     try:
         settings = json.loads(raw)
-        return {
+        result = {
             "csrf": str(settings["csrf"]),
             "trans_id": str(settings["transId"]),
             "policy": str(settings["hosts"]["policy"]),
@@ -107,6 +114,9 @@ def parse_settings(html: str) -> dict[str, str]:
         }
     except (ValueError, KeyError, TypeError) as err:
         raise LoginPageChangedError("sign-in page settings are unreadable") from err
+    if not _valid_tenant(result["tenant"]):
+        raise LoginPageChangedError("sign-in page names an unexpected tenant")
+    return result
 
 
 def extract_code(location: str | None, body: str) -> str:
@@ -158,6 +168,13 @@ class Auth:
     def tokens(self) -> TokenSet | None:
         return self._tokens
 
+    def _login_url(self, path: str) -> str:
+        """Login-host URL for path; refuses anything that would leave the login host."""
+        url = self._endpoints.login + path
+        if urlsplit(url).hostname != urlsplit(self._endpoints.login).hostname or "@" in urlsplit(url).netloc:
+            raise LoginPageChangedError("sign-in URL leaves the login host")
+        return url
+
     def invalidate(self) -> None:
         """Force a refresh before the next request (after the API answered 401)."""
         if self._tokens is not None:
@@ -192,7 +209,7 @@ class Auth:
         flow = {"tx": settings["trans_id"], "p": settings["policy"]}
         answer = await self._transport.request(
             "POST",
-            f"{login}{tenant}/SelfAsserted",
+            self._login_url(f"{tenant}/SelfAsserted"),
             params=flow,
             data={"request_type": "RESPONSE", "signInName": self._username, "password": self._password},
             headers={
@@ -208,7 +225,7 @@ class Auth:
             raise AuthError("Grünbeck rejected the email address or password")
         redirect = await self._transport.request(
             "GET",
-            f"{login}{tenant}/api/CombinedSigninAndSignup/confirmed",
+            self._login_url(f"{tenant}/api/CombinedSigninAndSignup/confirmed"),
             params={"csrf_token": settings["csrf"], **flow},
             headers=HTML_HEADERS,
             ok=(302,),
@@ -216,7 +233,7 @@ class Auth:
         code = extract_code(redirect.headers.get("Location"), redirect.text)
         response = await self._transport.request(
             "POST",
-            f"{login}{tenant}/oauth2/v2.0/token",
+            self._login_url(f"{tenant}/oauth2/v2.0/token"),
             data={
                 "client_info": "1",
                 "scope": SCOPE,
@@ -235,7 +252,7 @@ class Auth:
         assert tokens is not None
         response = await self._transport.request(
             "POST",
-            f"{self._endpoints.login}{tokens.tenant}/oauth2/v2.0/token",
+            self._login_url(f"{tokens.tenant}/oauth2/v2.0/token"),
             data={
                 "client_info": "1",
                 "scope": SCOPE,
@@ -246,8 +263,10 @@ class Auth:
             headers=TOKEN_HEADERS,
             ok=(200, 400, 401),
         )
+        if response.status != 200:
+            raise AuthError("Grünbeck rejected the refresh token")
         body = response.json()
-        if response.status != 200 or not isinstance(body, dict) or "access_token" not in body:
+        if not isinstance(body, dict) or "access_token" not in body:
             raise AuthError("Grünbeck rejected the refresh token")
         self._store(body, tokens.tenant)
 
