@@ -1,0 +1,45 @@
+"""Diagnostics download. Everything personal or secret is redacted."""
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import date, datetime, time
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+
+from . import GruenbeckConfigEntry
+from .client import redact
+from .const import CONF_DEVICE_ID, CONF_TOKENS
+
+TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_TOKENS, CONF_DEVICE_ID}
+
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+    return value
+
+
+async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> dict[str, Any]:
+    coordinator = entry.runtime_data
+    data = coordinator.data
+    secrets = [data.device.serial, data.device.id, entry.data.get(CONF_USERNAME, "")]
+    return {
+        "entry": async_redact_data(dict(entry.data), TO_REDACT),
+        "device": redact(_plain(asdict(data.device)), secrets),
+        "parameters": redact(data.parameters, secrets),
+        "realtime": redact(data.realtime, secrets),
+        "live": {
+            "ok": data.live_ok,
+            "last_live": _plain(data.last_live),
+            "fault_since": _plain(data.live_fault_since),
+        },
+        "history_days": {"salt": len(data.salt_history), "water": len(data.water_history)},
+        "recent_responses": redact(_plain(coordinator.client.recent_responses()), secrets),
+    }
