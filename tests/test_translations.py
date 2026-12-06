@@ -38,3 +38,11 @@ def test_every_form_field_has_a_description():
     steps = load("strings.json")["config"]["step"]
     for step in steps.values():
         assert set(step.get("data", {})) == set(step.get("data_description", {}))
+
+
+def test_icons_belong_to_translated_entities():
+    names = load("strings.json")["entity"]
+    for platform, entities in load("icons.json")["entity"].items():
+        for key, icon in entities.items():
+            assert key in names[platform], f"{platform}.{key}"
+            assert set(icon.get("state", {})) <= set(names[platform][key].get("state", {"on": "", "off": ""}))
