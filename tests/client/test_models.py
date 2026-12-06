@@ -54,3 +54,8 @@ def test_small_parsers():
     assert parse_date(None) is None
     assert parse_hhmm("02:30") == time(2, 30)
     assert parse_hhmm("--:--") is None
+
+
+def test_device_name_never_falls_back_to_the_serial():
+    assert SoftenerDevice.from_json({"id": "x", "serialNumber": "SN9", "series": "softliQ.D"}).name == "softliQ.D"
+    assert SoftenerDevice.from_json({"id": "x", "serialNumber": "SN9", "name": ""}).name == "softliQ"
