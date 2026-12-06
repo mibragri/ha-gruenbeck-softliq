@@ -1,0 +1,267 @@
+"""Sign-in to the Grünbeck cloud (Azure AD B2C, authorization code with PKCE) and token refresh.
+
+The password is sent in exactly one request: the B2C SelfAsserted form on the login host.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
+import hashlib
+import json
+import logging
+import re
+import secrets
+import time
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+import uuid
+
+from .const import AUTHORIZE_PATH, CLIENT_ID, PRODUCTION, REDIRECT_URI, SCOPE, TOKEN_REFRESH_MARGIN_S, USER_AGENT_APP, Endpoints
+from .errors import AuthError, CloudResponseError, LoginPageChangedError
+from .transport import Transport
+
+_LOGGER = logging.getLogger(__name__)
+
+SETTINGS_RE = re.compile(r"^var SETTINGS = (.+);", re.MULTILINE)
+SANITIZER_RE = re.compile(r'"sanitizerPolicy":(.+),"hosts"')
+BODY_CODE_RE = re.compile(r"code%3d([^%\"&<>\s]+)")
+
+HTML_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "de-de",
+    "User-Agent": USER_AGENT_APP,
+}
+TOKEN_HEADERS = {
+    "Accept": "application/json",
+    "Accept-Language": "de-de",
+    "User-Agent": USER_AGENT_APP,
+    "x-client-SKU": "MSAL.iOS",
+    "x-client-Ver": "0.8.0",
+    "x-client-OS": "14.3",
+    "x-client-DM": "iPhone",
+}
+AUTHORIZE_PARAMS = {
+    "x-client-Ver": "0.8.0",
+    "client_info": "1",
+    "response_type": "code",
+    "code_challenge_method": "S256",
+    "x-client-OS": "14.3",
+    "scope": SCOPE,
+    "x-client-SKU": "MSAL.iOS",
+    "x-client-CPU": "64",
+    "redirect_uri": REDIRECT_URI,
+    "client_id": CLIENT_ID,
+    "haschrome": "1",
+    "return-client-request-id": "true",
+    "x-client-DM": "iPhone",
+}
+
+
+@dataclass(frozen=True)
+class TokenSet:
+    """Tokens of one sign-in; stored by the integration so a restart needs no new sign-in."""
+
+    access_token: str
+    refresh_token: str
+    expires_on: float
+    tenant: str
+
+    def needs_refresh(self, now: float) -> bool:
+        return now >= self.expires_on - TOKEN_REFRESH_MARGIN_S
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> TokenSet | None:
+        if not data:
+            return None
+        try:
+            return cls(str(data["access_token"]), str(data["refresh_token"]), float(data["expires_on"]), str(data["tenant"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+
+
+def pkce_pair() -> tuple[str, str]:
+    """Code verifier and S256 challenge (RFC 7636)."""
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    return verifier, challenge
+
+
+def parse_settings(html: str) -> dict[str, str]:
+    """Read csrf token, transaction id, policy and tenant from the sign-in page."""
+    match = SETTINGS_RE.search(html)
+    if not match:
+        raise LoginPageChangedError("SETTINGS block not found on the sign-in page")
+    raw = SANITIZER_RE.sub(r'"sanitizerPolicy":"\1","hosts"', match.group(1))
+    try:
+        settings = json.loads(raw)
+        return {
+            "csrf": str(settings["csrf"]),
+            "trans_id": str(settings["transId"]),
+            "policy": str(settings["hosts"]["policy"]),
+            "tenant": str(settings["hosts"]["tenant"]),
+        }
+    except (ValueError, KeyError, TypeError) as err:
+        raise LoginPageChangedError("sign-in page settings are unreadable") from err
+
+
+def extract_code(location: str | None, body: str) -> str:
+    """Authorization code from the redirect target, or from the redirect page body."""
+    if location:
+        code = parse_qs(urlsplit(location).query).get("code")
+        if code:
+            return code[0]
+    match = BODY_CODE_RE.search(body)
+    if match:
+        return match.group(1)
+    raise LoginPageChangedError("authorization code not found in the redirect")
+
+
+def _self_asserted_status(text: str) -> str:
+    try:
+        body = json.loads(text)
+    except ValueError as err:
+        raise LoginPageChangedError("sign-in answer is not JSON") from err
+    if not isinstance(body, dict) or "status" not in body:
+        raise LoginPageChangedError("sign-in answer has no status")
+    return str(body["status"])
+
+
+class Auth:
+    """Holds the tokens of one account and renews them when needed."""
+
+    def __init__(
+        self,
+        transport: Transport,
+        username: str,
+        password: str,
+        *,
+        endpoints: Endpoints = PRODUCTION,
+        tokens: TokenSet | None = None,
+        on_tokens: Callable[[TokenSet], None] | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._transport = transport
+        self._username = username
+        self._password = password
+        self._endpoints = endpoints
+        self._tokens = tokens
+        self._on_tokens = on_tokens
+        self._clock = clock
+        self._lock = asyncio.Lock()
+
+    @property
+    def tokens(self) -> TokenSet | None:
+        return self._tokens
+
+    def invalidate(self) -> None:
+        """Force a refresh before the next request (after the API answered 401)."""
+        if self._tokens is not None:
+            self._tokens = replace(self._tokens, expires_on=0.0)
+
+    async def access_token(self) -> str:
+        async with self._lock:
+            if self._tokens is None:
+                await self._login()
+            elif self._tokens.needs_refresh(self._clock()):
+                try:
+                    await self._refresh()
+                except AuthError:
+                    _LOGGER.info("Token refresh was rejected, signing in again")
+                    await self._login()
+            assert self._tokens is not None
+            return self._tokens.access_token
+
+    async def _login(self) -> None:
+        login = self._endpoints.login
+        self._transport.session.cookie_jar.clear()
+        verifier, challenge = pkce_pair()
+        params = {
+            **AUTHORIZE_PARAMS,
+            "state": secrets.token_urlsafe(24),
+            "client-request-id": str(uuid.uuid4()),
+            "code_challenge": challenge,
+        }
+        page = await self._transport.request("GET", login + AUTHORIZE_PATH, params=params, headers=HTML_HEADERS)
+        settings = parse_settings(page.text)
+        tenant = settings["tenant"]
+        flow = {"tx": settings["trans_id"], "p": settings["policy"]}
+        answer = await self._transport.request(
+            "POST",
+            f"{login}{tenant}/SelfAsserted",
+            params=flow,
+            data={"request_type": "RESPONSE", "signInName": self._username, "password": self._password},
+            headers={
+                **HTML_HEADERS,
+                "Accept": "application/json, text/javascript, */*; q=0.01",
+                "X-CSRF-TOKEN": settings["csrf"],
+                "X-Requested-With": "XMLHttpRequest",
+                "Origin": login,
+            },
+            ok=(200, 400),
+        )
+        if _self_asserted_status(answer.text) != "200":
+            raise AuthError("Grünbeck rejected the email address or password")
+        redirect = await self._transport.request(
+            "GET",
+            f"{login}{tenant}/api/CombinedSigninAndSignup/confirmed",
+            params={"csrf_token": settings["csrf"], **flow},
+            headers=HTML_HEADERS,
+            ok=(302,),
+        )
+        code = extract_code(redirect.headers.get("Location"), redirect.text)
+        response = await self._transport.request(
+            "POST",
+            f"{login}{tenant}/oauth2/v2.0/token",
+            data={
+                "client_info": "1",
+                "scope": SCOPE,
+                "code": code,
+                "grant_type": "authorization_code",
+                "code_verifier": verifier,
+                "redirect_uri": REDIRECT_URI,
+                "client_id": CLIENT_ID,
+            },
+            headers=TOKEN_HEADERS,
+        )
+        self._store(response.json(), tenant)
+
+    async def _refresh(self) -> None:
+        tokens = self._tokens
+        assert tokens is not None
+        response = await self._transport.request(
+            "POST",
+            f"{self._endpoints.login}{tokens.tenant}/oauth2/v2.0/token",
+            data={
+                "client_info": "1",
+                "scope": SCOPE,
+                "grant_type": "refresh_token",
+                "refresh_token": tokens.refresh_token,
+                "client_id": CLIENT_ID,
+            },
+            headers=TOKEN_HEADERS,
+            ok=(200, 400, 401),
+        )
+        body = response.json()
+        if response.status != 200 or not isinstance(body, dict) or "access_token" not in body:
+            raise AuthError("Grünbeck rejected the refresh token")
+        self._store(body, tokens.tenant)
+
+    def _store(self, body: Any, tenant: str) -> None:
+        if not isinstance(body, dict) or "access_token" not in body:
+            raise CloudResponseError(200, "token answer without access_token")
+        try:
+            if "expires_on" in body:
+                expires_on = float(body["expires_on"])
+            else:
+                expires_on = self._clock() + float(body["expires_in"])
+        except (KeyError, TypeError, ValueError) as err:
+            raise CloudResponseError(200, "token answer without expiry") from err
+        refresh = body.get("refresh_token") or (self._tokens.refresh_token if self._tokens else "")
+        self._tokens = TokenSet(str(body["access_token"]), str(refresh), expires_on, tenant)
+        if self._on_tokens is not None:
+            self._on_tokens(self._tokens)
