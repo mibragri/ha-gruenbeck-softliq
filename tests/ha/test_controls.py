@@ -73,6 +73,43 @@ async def test_write_during_a_poll_is_not_undone(hass, setup_integration, client
     assert shown == ["eco"]
 
 
+async def test_write_during_the_device_read_is_kept_against_stale_parameters(
+    hass, setup_integration, client
+):
+    """A write confirmed while the poll reads the device; the poll's parameters still report the old value."""
+    eid = entity_id(hass, "select", "operation_mode")
+    coordinator = setup_integration.runtime_data
+    reading, go_on = asyncio.Event(), asyncio.Event()
+    fetch_device, old = client.device, dict(client.params)
+
+    async def device_then_wait(device_id):
+        value = await fetch_device(device_id)
+        if not reading.is_set():
+            reading.set()
+            await go_on.wait()
+        return value
+
+    async def stale_parameters(device_id):
+        return dict(old)
+
+    with (
+        patch.object(client, "device", device_then_wait),
+        patch.object(client, "parameters", stale_parameters),
+    ):
+        poll = hass.async_create_task(coordinator.async_refresh())
+        await reading.wait()
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": eid, "option": "eco"},
+            blocking=True,
+        )
+        go_on.set()
+        await poll
+    assert coordinator.data.parameters["pmode"] == 1
+    assert hass.states.get(eid).state == "eco"
+
+
 @pytest.mark.parametrize(
     "error",
     [
