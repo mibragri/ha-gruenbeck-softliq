@@ -123,6 +123,57 @@ async def test_slow_setup_and_leave_keep_the_collected_values(live, state, monke
     assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
 
 
+async def test_leave_after_a_failed_setup_runs_outside_the_setup_bound(
+    live, state, monkeypatch
+):
+    """The real error is reported, and the device is still left, although the margin ran out meanwhile."""
+    live._margin = 0.5
+    leave = live._api.realtime_leave
+
+    async def failing_refresh(device_id):
+        await asyncio.sleep(0.3)
+        raise CloudConnectionError("POST refresh: ClientConnectionError")
+
+    async def slow_leave(device_id):
+        await asyncio.sleep(0.5)
+        await leave(device_id)
+
+    monkeypatch.setattr(live._api, "realtime_refresh", failing_refresh)
+    monkeypatch.setattr(live._api, "realtime_leave", slow_leave)
+    with pytest.raises(CloudConnectionError, match="refresh"):
+        await live.collect("dev-0001", "SN0000TEST", 0.2)
+    assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
+
+
+async def test_leave_after_a_session_has_its_own_bound(live, state, monkeypatch):
+    monkeypatch.setattr(
+        "custom_components.gruenbeck_softliq.client.realtime.LEAVE_TIMEOUT_S", 0.2
+    )
+
+    async def hanging_leave(device_id):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(live._api, "realtime_leave", hanging_leave)
+    started = time.monotonic()
+    assert await live.collect("dev-0001", "SN0000TEST", 0.2) == state.realtime
+    assert time.monotonic() - started < 2
+    await asyncio.sleep(0.1)
+    assert state.sockets == []
+
+
+async def test_api_negotiate_is_outside_the_setup_bound(live, state, monkeypatch):
+    """It may renew the sign-in: cancelling that midway could post the password for nothing."""
+    live._margin = 0.5
+    negotiate = live._api.negotiate
+
+    async def slow_negotiate():
+        await asyncio.sleep(0.8)
+        return await negotiate()
+
+    monkeypatch.setattr(live._api, "negotiate", slow_negotiate)
+    assert await live.collect("dev-0001", "SN0000TEST", 0.2) == state.realtime
+
+
 async def _until_entered(state):
     while ("POST", "/api/devices/dev-0001/realtime/enter") not in state.calls:
         await asyncio.sleep(0.01)
