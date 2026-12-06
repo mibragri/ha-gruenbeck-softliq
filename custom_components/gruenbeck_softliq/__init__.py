@@ -25,14 +25,19 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-def create_session(hass: HomeAssistant) -> aiohttp.ClientSession:
-    """A session of our own: the sign-in needs its own cookie jar. The caller closes it."""
-    return async_create_clientsession(hass, auto_cleanup=False, cookie_jar=aiohttp.CookieJar(quote_cookie=False))
+def create_session(hass: HomeAssistant, *, auto_cleanup: bool) -> aiohttp.ClientSession:
+    """A session of our own: the sign-in needs its own cookie jar.
+
+    HA's connector is shared, so the session is never closed, only detached: with
+    auto_cleanup HA detaches it on unload; without, the caller must call detach().
+    """
+    return async_create_clientsession(
+        hass, auto_cleanup=auto_cleanup, cookie_jar=aiohttp.CookieJar(quote_cookie=False)
+    )
 
 
 def _create_client(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> GruenbeckClient:
-    session = create_session(hass)
-    entry.async_on_unload(session.close)
+    session = create_session(hass, auto_cleanup=True)
 
     def save_tokens(tokens: TokenSet) -> None:
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKENS: tokens.as_dict()})

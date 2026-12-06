@@ -144,23 +144,24 @@ async def test_reconfigure_wrong_account(hass, entry, client):
     assert dict(entry.data) == before
 
 
-async def test_validate_account_closes_session(hass, client):
+async def test_validate_account_detaches_session(hass, client):
     from custom_components.gruenbeck_softliq.config_flow import validate_account
 
-    session = MagicMock(close=AsyncMock())
+    session = MagicMock(close=AsyncMock(), detach=MagicMock())
     fake = MagicMock()
     fake.devices = AsyncMock(return_value=[client.device_data])
     with patch("custom_components.gruenbeck_softliq.config_flow.create_session", return_value=session), patch(
         "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient", return_value=fake
     ):
         assert await validate_account(hass, "u", "p") == [client.device_data]
-    session.close.assert_awaited_once()
+    session.detach.assert_called_once_with()
+    session.close.assert_not_awaited()
 
 
-async def test_validate_account_closes_session_on_error(hass):
+async def test_validate_account_detaches_session_on_error(hass):
     from custom_components.gruenbeck_softliq.config_flow import validate_account
 
-    session = MagicMock(close=AsyncMock())
+    session = MagicMock(close=AsyncMock(), detach=MagicMock())
     fake = MagicMock()
     fake.devices = AsyncMock(side_effect=AuthError("x"))
     with patch("custom_components.gruenbeck_softliq.config_flow.create_session", return_value=session), patch(
@@ -168,4 +169,5 @@ async def test_validate_account_closes_session_on_error(hass):
     ):
         with pytest.raises(AuthError):
             await validate_account(hass, "u", "p")
-    session.close.assert_awaited_once()
+    session.detach.assert_called_once_with()
+    session.close.assert_not_awaited()
