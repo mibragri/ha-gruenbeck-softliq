@@ -256,3 +256,23 @@ async def test_unexpected_live_error_traceback_only_once_per_fault(hass, freezer
     levels = [r.levelno for r in records(caplog, "Unexpected error in live session")]
     assert levels == [logging.ERROR, logging.DEBUG]
     assert records(caplog, "Unexpected error in live session")[0].exc_info is not None
+
+
+def _raise_live_fault(hass, entry):
+    ir.async_create_issue(
+        hass, DOMAIN, f"live_fault_{entry.entry_id}", is_fixable=False,
+        severity=ir.IssueSeverity.WARNING, translation_key="live_fault", translation_placeholders={"name": "x"},
+    )
+
+
+async def test_repair_issue_removed_on_unload(hass, setup_integration):
+    _raise_live_fault(hass, setup_integration)
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"live_fault_{setup_integration.entry_id}") is None
+
+
+async def test_repair_issue_removed_on_entry_removal(hass, entry):
+    entry.add_to_hass(hass)
+    _raise_live_fault(hass, entry)
+    assert (await hass.config_entries.async_remove(entry.entry_id))["require_restart"] is False
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"live_fault_{entry.entry_id}") is None

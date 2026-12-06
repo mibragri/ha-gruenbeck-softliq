@@ -6,10 +6,11 @@ import aiohttp
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .client import GruenbeckClient, TokenSet
-from .const import CONF_TOKENS
+from .const import CONF_TOKENS, DOMAIN, live_fault_issue_id
 from .coordinator import GruenbeckCoordinator
 
 type GruenbeckConfigEntry = ConfigEntry[GruenbeckCoordinator]
@@ -73,4 +74,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -
     if unloaded:
         # Before the unload callbacks detach the HTTP session: a running live session must still leave.
         await entry.runtime_data.async_stop_live()
+        _delete_issues(hass, entry)
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> None:
+    _delete_issues(hass, entry)
+
+
+def _delete_issues(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> None:
+    ir.async_delete_issue(hass, DOMAIN, live_fault_issue_id(entry.entry_id))
