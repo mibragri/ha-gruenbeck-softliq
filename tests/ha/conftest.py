@@ -1,4 +1,5 @@
 """HA-side fixtures: a fake client instead of the cloud, a config entry, setup and teardown."""
+
 import asyncio
 import json
 from pathlib import Path
@@ -40,11 +41,15 @@ class FakeClient:
         self.history_error: Exception | None = None
         self.regenerate_error: Exception | None = None
         self.live_gate: asyncio.Event | None = None
-        self.live_cancel_error: Exception | None = None  # raised instead of the cancellation, like a detached session
+        self.live_cancel_error: Exception | None = (
+            None  # raised instead of the cancellation, like a detached session
+        )
         self.calls: list[str] = []
         self.written: list[dict[str, Any]] = []
         self.extra_recent: list[dict[str, Any]] = []
-        self.detached = False  # like the entry's HTTP session after HA detached it on unload
+        self.detached = (
+            False  # like the entry's HTTP session after HA detached it on unload
+        )
 
     def detach(self) -> None:
         self.detached = True
@@ -105,7 +110,15 @@ class FakeClient:
         return dict(self.realtime)
 
     def recent_responses(self):
-        return [{"method": "GET", "path": f"/api/devices/{self.device_data.id}/", "status": 200, "body": load("device.json")}, *self.extra_recent]
+        return [
+            {
+                "method": "GET",
+                "path": f"/api/devices/{self.device_data.id}/",
+                "status": 200,
+                "body": load("device.json"),
+            },
+            *self.extra_recent,
+        ]
 
 
 @pytest.fixture
@@ -119,7 +132,11 @@ def entry() -> MockConfigEntry:
         domain=DOMAIN,
         unique_id="dev-0001",
         title="softliQ.D Test",
-        data={CONF_USERNAME: "owner@example.invalid", CONF_PASSWORD: "correct-password", CONF_DEVICE_ID: "dev-0001"},
+        data={
+            CONF_USERNAME: "owner@example.invalid",
+            CONF_PASSWORD: "correct-password",
+            CONF_DEVICE_ID: "dev-0001",
+        },
     )
 
 
@@ -136,7 +153,10 @@ def fake_create_client(client: FakeClient):
 @pytest.fixture
 async def setup_integration(hass, entry, client):
     entry.add_to_hass(hass)
-    with patch("custom_components.gruenbeck_softliq._create_client", side_effect=fake_create_client(client)):
+    with patch(
+        "custom_components.gruenbeck_softliq._create_client",
+        side_effect=fake_create_client(client),
+    ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     yield entry

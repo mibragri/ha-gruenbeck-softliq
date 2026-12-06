@@ -1,10 +1,18 @@
 """Facade end to end against the fake cloud, and redaction."""
+
 from custom_components.gruenbeck_softliq.client import REDACTED, GruenbeckClient, redact
 
 
 async def test_facade_end_to_end(session, endpoints, state):
     saved = []
-    client = GruenbeckClient(session, state.username, state.password, endpoints=endpoints, min_gap=0, on_tokens=saved.append)
+    client = GruenbeckClient(
+        session,
+        state.username,
+        state.password,
+        endpoints=endpoints,
+        min_gap=0,
+        on_tokens=saved.append,
+    )
     [device] = await client.devices()
     assert (await client.device(device.id)).serial == "SN0000TEST"
     assert (await client.parameters(device.id))["psetsoft"] == 5
@@ -30,7 +38,11 @@ def test_redact_keys_and_secrets():
     out = redact(data, ["SN0000TEST", "dev-0001", ""])
     assert out["id"] == REDACTED and out["serialNumber"] == REDACTED
     assert out["name"] == f"softliQ {REDACTED}"
-    assert out["nested"][0] == {"accessToken": REDACTED, "pmailadress": REDACTED, "keep": 1}
+    assert out["nested"][0] == {
+        "accessToken": REDACTED,
+        "pmailadress": REDACTED,
+        "keep": 1,
+    }
     assert out["path"] == f"/api/devices/{REDACTED}/"
 
 
@@ -39,7 +51,11 @@ def test_redact_recent_style_entry():
         "method": "GET",
         "path": "/api/devices/dev-0001/",
         "status": 200,
-        "body": {"accessToken": "tok", "serialNumber": "SN0000TEST", "nested": {"refresh_token": "r"}},
+        "body": {
+            "accessToken": "tok",
+            "serialNumber": "SN0000TEST",
+            "nested": {"refresh_token": "r"},
+        },
     }
     out = redact(entry, ["SN0000TEST", "dev-0001"])
     text = repr(out)
@@ -50,14 +66,30 @@ def test_redact_recent_style_entry():
 
 
 def test_redact_key_spellings_and_secret_keys():
-    out = redact({"refreshToken": "a", "SerialNumber": "b", "id_token": "c", "Email": "d", "keep": 1})
-    assert out == {"refreshToken": REDACTED, "SerialNumber": REDACTED, "id_token": REDACTED, "Email": REDACTED, "keep": 1}
+    out = redact(
+        {
+            "refreshToken": "a",
+            "SerialNumber": "b",
+            "id_token": "c",
+            "Email": "d",
+            "keep": 1,
+        }
+    )
+    assert out == {
+        "refreshToken": REDACTED,
+        "SerialNumber": REDACTED,
+        "id_token": REDACTED,
+        "Email": REDACTED,
+        "keep": 1,
+    }
     assert redact({"dev-0001": 1}, ["dev-0001"]) == {REDACTED: 1}
     assert redact("abcd", ["ab", "abcd"]) == REDACTED
 
 
 async def test_recent_responses_redacted_after_facade_run(session, endpoints, state):
-    client = GruenbeckClient(session, state.username, state.password, endpoints=endpoints, min_gap=0)
+    client = GruenbeckClient(
+        session, state.username, state.password, endpoints=endpoints, min_gap=0
+    )
     [device] = await client.devices()
     await client.parameters(device.id)
     await client.live(device.id, device.serial, 0.5)

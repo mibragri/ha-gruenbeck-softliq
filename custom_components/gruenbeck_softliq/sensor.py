@@ -1,11 +1,24 @@
 """Sensors: live values, REST values, daily history and diagnostics."""
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfMass, UnitOfTime, UnitOfVolume, UnitOfVolumeFlowRate
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfMass,
+    UnitOfTime,
+    UnitOfVolume,
+    UnitOfVolumeFlowRate,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -50,37 +63,148 @@ def _hardness_unit(data: SoftenerData) -> str | None:
 
 
 def _last(history: str) -> Callable[[SoftenerData], Any]:
-    return lambda data: getattr(data, history)[-1].value if getattr(data, history) else None
+    return lambda data: (
+        getattr(data, history)[-1].value if getattr(data, history) else None
+    )
 
 
 def _last_date(history: str) -> Callable[[SoftenerData], dict[str, Any]]:
-    return lambda data: {"date": getattr(data, history)[-1].day.isoformat()} if getattr(data, history) else {}
+    return lambda data: (
+        {"date": getattr(data, history)[-1].day.isoformat()}
+        if getattr(data, history)
+        else {}
+    )
 
 
 SENSORS: tuple[GruenbeckSensorDescription, ...] = (
-    GruenbeckSensorDescription(key="salt_range", live=True, value_fn=_rt("msaltrange"), native_unit_of_measurement=UnitOfTime.DAYS, device_class=SensorDeviceClass.DURATION, state_class=SensorStateClass.MEASUREMENT),
-    GruenbeckSensorDescription(key="salt_consumption", live=True, value_fn=_rt("msaltusage"), native_unit_of_measurement=UnitOfMass.KILOGRAMS, device_class=SensorDeviceClass.WEIGHT, state_class=SensorStateClass.TOTAL_INCREASING),
-    GruenbeckSensorDescription(key="remaining_capacity", live=True, value_fn=_rt("mresidcap1"), native_unit_of_measurement=PERCENTAGE, state_class=SensorStateClass.MEASUREMENT),
-    GruenbeckSensorDescription(key="remaining_capacity_volume", live=True, value_fn=_rt("mrescapa1"), native_unit_of_measurement=UnitOfVolume.CUBIC_METERS, device_class=SensorDeviceClass.VOLUME_STORAGE, state_class=SensorStateClass.MEASUREMENT),
-    GruenbeckSensorDescription(key="current_flow", live=True, value_fn=_rt("mflow1"), native_unit_of_measurement=UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR, device_class=SensorDeviceClass.VOLUME_FLOW_RATE, state_class=SensorStateClass.MEASUREMENT),
-    GruenbeckSensorDescription(key="soft_water_total", live=True, value_fn=_rt("mcountwater1"), native_unit_of_measurement=UnitOfVolume.LITERS, device_class=SensorDeviceClass.WATER, state_class=SensorStateClass.TOTAL_INCREASING),
-    GruenbeckSensorDescription(key="regeneration_counter", live=True, value_fn=_rt("mcountreg"), state_class=SensorStateClass.TOTAL_INCREASING),
-    GruenbeckSensorDescription(key="regeneration_step", live=True, value_fn=_step, device_class=SensorDeviceClass.ENUM, options=STEP_OPTIONS),
-    GruenbeckSensorDescription(key="regeneration_step_remaining", live=True, value_fn=_rt("mremregstep"), state_class=SensorStateClass.MEASUREMENT),
-    GruenbeckSensorDescription(key="next_service", live=True, value_fn=_rt("mmaint"), native_unit_of_measurement=UnitOfTime.DAYS, device_class=SensorDeviceClass.DURATION),
-    GruenbeckSensorDescription(key="next_regeneration", value_fn=lambda d: _aware(d.device.next_regeneration), device_class=SensorDeviceClass.TIMESTAMP, exists_fn=lambda d: d.device.next_regeneration is not None),
-    GruenbeckSensorDescription(key="last_service", value_fn=lambda d: d.device.last_service, device_class=SensorDeviceClass.DATE, exists_fn=lambda d: d.device.last_service is not None),
-    GruenbeckSensorDescription(key="raw_water_hardness", value_fn=lambda d: d.device.raw_water, unit_fn=_hardness_unit, state_class=SensorStateClass.MEASUREMENT, exists_fn=lambda d: d.device.raw_water is not None),
-    GruenbeckSensorDescription(key="soft_water_hardness", value_fn=lambda d: d.device.soft_water, unit_fn=_hardness_unit, state_class=SensorStateClass.MEASUREMENT, exists_fn=lambda d: d.device.soft_water is not None),
-    GruenbeckSensorDescription(key="water_last_day", value_fn=_last("water_history"), attrs_fn=_last_date("water_history"), native_unit_of_measurement=UnitOfVolume.LITERS, device_class=SensorDeviceClass.WATER, exists_fn=lambda d: bool(d.water_history)),
-    GruenbeckSensorDescription(key="salt_last_day", value_fn=_last("salt_history"), attrs_fn=_last_date("salt_history"), native_unit_of_measurement=UnitOfMass.GRAMS, device_class=SensorDeviceClass.WEIGHT, exists_fn=lambda d: bool(d.salt_history)),
+    GruenbeckSensorDescription(
+        key="salt_range",
+        live=True,
+        value_fn=_rt("msaltrange"),
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    GruenbeckSensorDescription(
+        key="salt_consumption",
+        live=True,
+        value_fn=_rt("msaltusage"),
+        native_unit_of_measurement=UnitOfMass.KILOGRAMS,
+        device_class=SensorDeviceClass.WEIGHT,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    GruenbeckSensorDescription(
+        key="remaining_capacity",
+        live=True,
+        value_fn=_rt("mresidcap1"),
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    GruenbeckSensorDescription(
+        key="remaining_capacity_volume",
+        live=True,
+        value_fn=_rt("mrescapa1"),
+        native_unit_of_measurement=UnitOfVolume.CUBIC_METERS,
+        device_class=SensorDeviceClass.VOLUME_STORAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    GruenbeckSensorDescription(
+        key="current_flow",
+        live=True,
+        value_fn=_rt("mflow1"),
+        native_unit_of_measurement=UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR,
+        device_class=SensorDeviceClass.VOLUME_FLOW_RATE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    GruenbeckSensorDescription(
+        key="soft_water_total",
+        live=True,
+        value_fn=_rt("mcountwater1"),
+        native_unit_of_measurement=UnitOfVolume.LITERS,
+        device_class=SensorDeviceClass.WATER,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    GruenbeckSensorDescription(
+        key="regeneration_counter",
+        live=True,
+        value_fn=_rt("mcountreg"),
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    GruenbeckSensorDescription(
+        key="regeneration_step",
+        live=True,
+        value_fn=_step,
+        device_class=SensorDeviceClass.ENUM,
+        options=STEP_OPTIONS,
+    ),
+    GruenbeckSensorDescription(
+        key="regeneration_step_remaining",
+        live=True,
+        value_fn=_rt("mremregstep"),
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    GruenbeckSensorDescription(
+        key="next_service",
+        live=True,
+        value_fn=_rt("mmaint"),
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        device_class=SensorDeviceClass.DURATION,
+    ),
+    GruenbeckSensorDescription(
+        key="next_regeneration",
+        value_fn=lambda d: _aware(d.device.next_regeneration),
+        device_class=SensorDeviceClass.TIMESTAMP,
+        exists_fn=lambda d: d.device.next_regeneration is not None,
+    ),
+    GruenbeckSensorDescription(
+        key="last_service",
+        value_fn=lambda d: d.device.last_service,
+        device_class=SensorDeviceClass.DATE,
+        exists_fn=lambda d: d.device.last_service is not None,
+    ),
+    GruenbeckSensorDescription(
+        key="raw_water_hardness",
+        value_fn=lambda d: d.device.raw_water,
+        unit_fn=_hardness_unit,
+        state_class=SensorStateClass.MEASUREMENT,
+        exists_fn=lambda d: d.device.raw_water is not None,
+    ),
+    GruenbeckSensorDescription(
+        key="soft_water_hardness",
+        value_fn=lambda d: d.device.soft_water,
+        unit_fn=_hardness_unit,
+        state_class=SensorStateClass.MEASUREMENT,
+        exists_fn=lambda d: d.device.soft_water is not None,
+    ),
+    GruenbeckSensorDescription(
+        key="water_last_day",
+        value_fn=_last("water_history"),
+        attrs_fn=_last_date("water_history"),
+        native_unit_of_measurement=UnitOfVolume.LITERS,
+        device_class=SensorDeviceClass.WATER,
+        exists_fn=lambda d: bool(d.water_history),
+    ),
+    GruenbeckSensorDescription(
+        key="salt_last_day",
+        value_fn=_last("salt_history"),
+        attrs_fn=_last_date("salt_history"),
+        native_unit_of_measurement=UnitOfMass.GRAMS,
+        device_class=SensorDeviceClass.WEIGHT,
+        exists_fn=lambda d: bool(d.salt_history),
+    ),
 )
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GruenbeckConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [
-        GruenbeckSensor(coordinator, description) for description in SENSORS if description.exists_fn(coordinator.data)
+        GruenbeckSensor(coordinator, description)
+        for description in SENSORS
+        if description.exists_fn(coordinator.data)
     ]
     entities.append(LastLiveSensor(coordinator, "last_live"))
     async_add_entities(entities)
@@ -89,7 +213,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, as
 class GruenbeckSensor(GruenbeckEntity, SensorEntity):
     entity_description: GruenbeckSensorDescription
 
-    def __init__(self, coordinator: GruenbeckCoordinator, description: GruenbeckSensorDescription) -> None:
+    def __init__(
+        self, coordinator: GruenbeckCoordinator, description: GruenbeckSensorDescription
+    ) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
         self.live = description.live

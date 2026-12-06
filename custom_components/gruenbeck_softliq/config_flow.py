@@ -3,6 +3,7 @@
 The takeover copies email and password from the other integration's entry inside Home Assistant.
 Nothing leaves Home Assistant, and the password is never shown or pre-filled.
 """
+
 from collections.abc import Callable
 import logging
 from typing import Any
@@ -14,20 +15,35 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from . import create_session
-from .client import AuthError, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice, TokenSet
+from .client import (
+    AuthError,
+    GruenbeckClient,
+    GruenbeckError,
+    LoginPageChangedError,
+    SoftenerDevice,
+    TokenSet,
+)
 from .const import CONF_DEVICE_ID, CONF_TOKENS, DOMAIN, OLD_DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
-CREDENTIALS_SCHEMA = vol.Schema({vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWORD): str})
+CREDENTIALS_SCHEMA = vol.Schema(
+    {vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWORD): str}
+)
 
 
 async def validate_account(
-    hass: HomeAssistant, username: str, password: str, *, on_tokens: Callable[[TokenSet], None] | None = None
+    hass: HomeAssistant,
+    username: str,
+    password: str,
+    *,
+    on_tokens: Callable[[TokenSet], None] | None = None,
 ) -> list[SoftenerDevice]:
     """Sign in once and list the softeners of the account; on_tokens receives the tokens of that sign-in."""
     session = create_session(hass, auto_cleanup=False)
     try:
-        return await GruenbeckClient(session, username, password, on_tokens=on_tokens).devices()
+        return await GruenbeckClient(
+            session, username, password, on_tokens=on_tokens
+        ).devices()
     finally:
         session.detach()
 
@@ -39,25 +55,30 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         self._username = ""
         self._password = ""
         self._devices: list[SoftenerDevice] = []
-        self._tokens: dict[str, Any] | None = None  # kept in the entry, so setup needs no second sign-in
+        self._tokens: dict[str, Any] | None = (
+            None  # kept in the entry, so setup needs no second sign-in
+        )
 
     def _old_entries(self) -> list[ConfigEntry]:
         return [
-            e for e in self.hass.config_entries.async_entries(OLD_DOMAIN)
+            e
+            for e in self.hass.config_entries.async_entries(OLD_DOMAIN)
             if e.data.get(CONF_USERNAME) and e.data.get(CONF_PASSWORD)
         ]
 
     async def _try_login(self, username: str, password: str) -> dict[str, str]:
         tokens: list[TokenSet] = []
         try:
-            devices = await validate_account(self.hass, username, password, on_tokens=tokens.append)
+            devices = await validate_account(
+                self.hass, username, password, on_tokens=tokens.append
+            )
         except AuthError:
             return {"base": "invalid_auth"}
         except LoginPageChangedError:
             return {"base": "login_page_changed"}
         except GruenbeckError:
             return {"base": "cannot_connect"}
-        except Exception:  # noqa: BLE001 - shown as "unknown", details in the log
+        except Exception:
             _LOGGER.exception("Unexpected error while signing in")
             return {"base": "unknown"}
         if not devices:
@@ -66,19 +87,29 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         self._tokens = tokens[-1].as_dict() if tokens else None
         return {}
 
-    def _credentials_form(self, errors: dict[str, str], username: str = "") -> ConfigFlowResult:
+    def _credentials_form(
+        self, errors: dict[str, str], username: str = ""
+    ) -> ConfigFlowResult:
         return self.async_show_form(
             step_id="credentials",
-            data_schema=self.add_suggested_values_to_schema(CREDENTIALS_SCHEMA, {CONF_USERNAME: username} if username else {}),
+            data_schema=self.add_suggested_values_to_schema(
+                CREDENTIALS_SCHEMA, {CONF_USERNAME: username} if username else {}
+            ),
             errors=errors,
         )
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         if self._old_entries():
-            return self.async_show_menu(step_id="user", menu_options=["takeover", "credentials"])
+            return self.async_show_menu(
+                step_id="user", menu_options=["takeover", "credentials"]
+            )
         return await self.async_step_credentials()
 
-    async def async_step_takeover(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_takeover(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         old = self._old_entries()
         if not old:
             return self.async_abort(reason="old_integration_gone")
@@ -88,23 +119,37 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
             return self._credentials_form(errors, username)
         return await self.async_step_device()
 
-    async def async_step_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_credentials(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         if user_input is None:
             return self._credentials_form({})
-        errors = await self._try_login(user_input[CONF_USERNAME], user_input[CONF_PASSWORD])
+        errors = await self._try_login(
+            user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
+        )
         if errors:
             return self._credentials_form(errors, user_input[CONF_USERNAME])
         return await self.async_step_device()
 
-    async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         if len(self._devices) == 1:
             return await self._create(self._devices[0])
         if user_input is not None:
-            chosen = next(d for d in self._devices if d.id == user_input[CONF_DEVICE_ID])
+            chosen = next(
+                d for d in self._devices if d.id == user_input[CONF_DEVICE_ID]
+            )
             return await self._create(chosen)
         return self.async_show_form(
             step_id="device",
-            data_schema=vol.Schema({vol.Required(CONF_DEVICE_ID): vol.In({d.id: d.name for d in self._devices})}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DEVICE_ID): vol.In(
+                        {d.id: d.name for d in self._devices}
+                    )
+                }
+            ),
         )
 
     async def _create(self, device: SoftenerDevice) -> ConfigFlowResult:
@@ -123,16 +168,24 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
 
-    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = await self._try_login(entry.data[CONF_USERNAME], user_input[CONF_PASSWORD])
+            errors = await self._try_login(
+                entry.data[CONF_USERNAME], user_input[CONF_PASSWORD]
+            )
             if not errors:
                 if entry.unique_id not in {d.id for d in self._devices}:
                     return self.async_abort(reason="wrong_account")
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD], CONF_TOKENS: self._tokens}
+                    entry,
+                    data_updates={
+                        CONF_PASSWORD: user_input[CONF_PASSWORD],
+                        CONF_TOKENS: self._tokens,
+                    },
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -141,11 +194,15 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = await self._try_login(user_input[CONF_USERNAME], user_input[CONF_PASSWORD])
+            errors = await self._try_login(
+                user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
+            )
             if not errors:
                 if entry.unique_id not in {d.id for d in self._devices}:
                     return self.async_abort(reason="wrong_account")
@@ -159,6 +216,8 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=self.add_suggested_values_to_schema(CREDENTIALS_SCHEMA, {CONF_USERNAME: entry.data[CONF_USERNAME]}),
+            data_schema=self.add_suggested_values_to_schema(
+                CREDENTIALS_SCHEMA, {CONF_USERNAME: entry.data[CONF_USERNAME]}
+            ),
             errors=errors,
         )

@@ -1,10 +1,20 @@
 """Transport: serialized requests, minimum gap, 429 handling, error mapping."""
-import pytest
+
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
+import pytest
 
-from custom_components.gruenbeck_softliq.client.errors import CloudConnectionError, CloudResponseError, RateLimitedError
-from custom_components.gruenbeck_softliq.client.transport import Response, Transport, retry_after_seconds, safe_path
+from custom_components.gruenbeck_softliq.client.errors import (
+    CloudConnectionError,
+    CloudResponseError,
+    RateLimitedError,
+)
+from custom_components.gruenbeck_softliq.client.transport import (
+    Response,
+    Transport,
+    retry_after_seconds,
+    safe_path,
+)
 
 
 @pytest.fixture
@@ -30,7 +40,9 @@ async def server():
         return web.Response(status=503, text="down")
 
     async def badtext(request):
-        return web.Response(body=b"\xff\xfe\xfa", content_type="text/plain", charset="utf-8")
+        return web.Response(
+            body=b"\xff\xfe\xfa", content_type="text/plain", charset="utf-8"
+        )
 
     async def huge(request):
         return web.Response(body=b"x" * 5_000_000, content_type="text/plain")
@@ -39,7 +51,11 @@ async def server():
         return web.Response(body=b"y" * 1_500_000, content_type="text/plain")
 
     async def latin(request):
-        return web.Response(body="Grünbeck".encode("latin-1"), content_type="text/plain", charset="latin-1")
+        return web.Response(
+            body="Grünbeck".encode("latin-1"),
+            content_type="text/plain",
+            charset="latin-1",
+        )
 
     app = web.Application()
     app.router.add_get("/huge", huge)
@@ -87,13 +103,17 @@ async def test_unexpected_status_raises(server, session):
 
 
 async def test_expected_status_passes(server, session):
-    response = await make(session, []).request("GET", str(server.make_url("/boom")), ok=(503,))
+    response = await make(session, []).request(
+        "GET", str(server.make_url("/boom")), ok=(503,)
+    )
     assert response.text == "down"
 
 
 async def test_429_waits_retry_after_once(server, session):
     sleeps = []
-    response = await make(session, sleeps).request("GET", str(server.make_url("/limited")))
+    response = await make(session, sleeps).request(
+        "GET", str(server.make_url("/limited"))
+    )
     assert response.json() == {"ok": True}
     assert 2.0 in sleeps
 
@@ -106,7 +126,9 @@ async def test_second_429_raises(server, session):
 async def test_429_without_retry_raises_at_once(server, session):
     sleeps = []
     with pytest.raises(RateLimitedError):
-        await make(session, sleeps).request("GET", str(server.make_url("/limited")), retry_429=False)
+        await make(session, sleeps).request(
+            "GET", str(server.make_url("/limited")), retry_429=False
+        )
     assert sleeps == []
 
 
@@ -132,7 +154,9 @@ def test_retry_after_is_clamped():
 
 async def test_error_message_hides_device_id(server, session):
     with pytest.raises(CloudResponseError) as err:
-        await make(session, []).request("GET", str(server.make_url("/api/devices/SN123/x")))
+        await make(session, []).request(
+            "GET", str(server.make_url("/api/devices/SN123/x"))
+        )
     assert "/api/devices/<device>/x" in str(err.value)
     assert "SN123" not in str(err.value)
 
@@ -145,7 +169,10 @@ async def test_undecodable_body_raises(server, session):
 def test_safe_path():
     assert safe_path("https://h/api/devices/SN123/x?a=1") == "/api/devices/<device>/x"
     assert safe_path("https://h/api/other") == "/api/other"
-    assert safe_path("https://h/api/devices/softliQ.D/SN1/x", ("softliQ.D/SN1",)) == "/api/devices/<device>/x"
+    assert (
+        safe_path("https://h/api/devices/softliQ.D/SN1/x", ("softliQ.D/SN1",))
+        == "/api/devices/<device>/x"
+    )
 
 
 async def test_oversized_body_is_refused(server, session):

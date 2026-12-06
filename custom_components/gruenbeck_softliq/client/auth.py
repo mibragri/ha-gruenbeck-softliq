@@ -5,6 +5,7 @@ Only a network error, or a failure before that request, may lead to an automatic
 Any other failure from that request on is a LoginPageChangedError and is kept: the same Auth
 raises it again instead of sending the password once more (R13).
 """
+
 import asyncio
 import base64
 from collections.abc import Callable
@@ -19,7 +20,16 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 import uuid
 
-from .const import AUTHORIZE_PATH, CLIENT_ID, PRODUCTION, REDIRECT_URI, SCOPE, TOKEN_REFRESH_MARGIN_S, USER_AGENT_APP, Endpoints
+from .const import (
+    AUTHORIZE_PATH,
+    CLIENT_ID,
+    PRODUCTION,
+    REDIRECT_URI,
+    SCOPE,
+    TOKEN_REFRESH_MARGIN_S,
+    USER_AGENT_APP,
+    Endpoints,
+)
 from .errors import AuthError, CloudResponseError, GruenbeckError, LoginPageChangedError
 from .transport import Transport
 
@@ -86,8 +96,13 @@ class TokenSet:
         if not data:
             return None
         try:
-            tokens = cls(str(data["access_token"]), str(data["refresh_token"]), float(data["expires_on"]), str(data["tenant"]))
-        except (KeyError, TypeError, ValueError):
+            tokens = cls(
+                str(data["access_token"]),
+                str(data["refresh_token"]),
+                float(data["expires_on"]),
+                str(data["tenant"]),
+            )
+        except KeyError, TypeError, ValueError:
             return None
         return tokens if _valid_tenant(tokens.tenant) else None
 
@@ -95,7 +110,11 @@ class TokenSet:
 def pkce_pair() -> tuple[str, str]:
     """Code verifier and S256 challenge (RFC 7636)."""
     verifier = secrets.token_urlsafe(48)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+        .decode()
+        .rstrip("=")
+    )
     return verifier, challenge
 
 
@@ -169,7 +188,10 @@ class Auth:
     def _login_url(self, path: str) -> str:
         """Login-host URL for path; refuses anything that would leave the login host."""
         url = self._endpoints.login + path
-        if urlsplit(url).hostname != urlsplit(self._endpoints.login).hostname or "@" in urlsplit(url).netloc:
+        if (
+            urlsplit(url).hostname != urlsplit(self._endpoints.login).hostname
+            or "@" in urlsplit(url).netloc
+        ):
             raise LoginPageChangedError("sign-in URL leaves the login host")
         return url
 
@@ -211,13 +233,17 @@ class Auth:
             "client-request-id": str(uuid.uuid4()),
             "code_challenge": challenge,
         }
-        page = await self._transport.request("GET", login + AUTHORIZE_PATH, params=params, headers=HTML_HEADERS)
+        page = await self._transport.request(
+            "GET", login + AUTHORIZE_PATH, params=params, headers=HTML_HEADERS
+        )
         settings = parse_settings(page.text)
         try:
             return await self._send_password(settings, verifier)
         except CloudResponseError as err:
             # The password has been sent: an automatic retry would send it again. Network errors pass.
-            raise LoginPageChangedError(f"sign-in step answered unexpectedly (HTTP {err.status})") from err
+            raise LoginPageChangedError(
+                f"sign-in step answered unexpectedly (HTTP {err.status})"
+            ) from err
 
     async def _send_password(self, settings: dict[str, str], verifier: str) -> TokenSet:
         login = self._endpoints.login
@@ -227,7 +253,11 @@ class Auth:
             "POST",
             self._login_url(f"{tenant}/SelfAsserted"),
             params=flow,
-            data={"request_type": "RESPONSE", "signInName": self._username, "password": self._password},
+            data={
+                "request_type": "RESPONSE",
+                "signInName": self._username,
+                "password": self._password,
+            },
             headers={
                 **HTML_HEADERS,
                 "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -295,7 +325,9 @@ class Auth:
                 expires_on = self._clock() + float(body["expires_in"])
         except (KeyError, TypeError, ValueError) as err:
             raise CloudResponseError(200, "token answer without expiry") from err
-        refresh = body.get("refresh_token") or (self._tokens.refresh_token if self._tokens else "")
+        refresh = body.get("refresh_token") or (
+            self._tokens.refresh_token if self._tokens else ""
+        )
         tokens = TokenSet(str(body["access_token"]), str(refresh), expires_on, tenant)
         self._tokens = tokens
         if self._on_tokens is not None:

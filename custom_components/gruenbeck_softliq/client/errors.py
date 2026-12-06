@@ -1,5 +1,6 @@
 """Errors raised by the client. Messages never contain credentials or tokens."""
 
+
 class GruenbeckError(Exception):
     """Base class for all client errors."""
 

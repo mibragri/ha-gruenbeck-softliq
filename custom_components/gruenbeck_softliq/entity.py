@@ -1,4 +1,5 @@
 """Base class of all entities of one softener."""
+
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 

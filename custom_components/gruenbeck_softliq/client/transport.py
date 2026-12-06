@@ -1,4 +1,5 @@
 """HTTP access to the cloud: one request at a time, a minimum gap, 429 handling."""
+
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -98,17 +99,25 @@ class Transport:
         """
         path = safe_path(url, secrets)
         async with self._lock:
-            response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
+            response = await self._send(
+                method, url, path, headers, params, data, json_body, allow_redirects
+            )
             if response.status == 429 and retry_429:
                 await self._sleep(retry_after_seconds(response.headers))
-                response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
+                response = await self._send(
+                    method, url, path, headers, params, data, json_body, allow_redirects
+                )
         if response.status == 429:
             raise RateLimitedError(429, f"{method} {path} rate limited")
         if response.status not in ok:
-            raise CloudResponseError(response.status, f"{method} {path} returned {response.status}")
+            raise CloudResponseError(
+                response.status, f"{method} {path} returned {response.status}"
+            )
         return response
 
-    async def _send(self, method, url, path, headers, params, data, json_body, allow_redirects) -> Response:
+    async def _send(
+        self, method, url, path, headers, params, data, json_body, allow_redirects
+    ) -> Response:
         if self._last is not None:
             wait = self._min_gap - (self._clock() - self._last)
             if wait > 0:
@@ -127,7 +136,9 @@ class Transport:
                 text = await self._read_text(resp, method, path)
                 response = Response(resp.status, resp.headers.copy(), text)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CloudConnectionError(f"{method} {path}: {type(err).__name__}") from err
+            raise CloudConnectionError(
+                f"{method} {path}: {type(err).__name__}"
+            ) from err
         finally:
             self._last = self._clock()
         _LOGGER.debug("%s %s -> %s", method, path, response.status)
@@ -141,9 +152,13 @@ class Transport:
         async for chunk in resp.content.iter_any():
             size += len(chunk)
             if size > MAX_BODY_BYTES:
-                raise CloudResponseError(resp.status, f"{method} {path} answer too large")
+                raise CloudResponseError(
+                    resp.status, f"{method} {path} answer too large"
+                )
             chunks.append(chunk)
         try:
             return b"".join(chunks).decode(resp.charset or "utf-8")
         except (UnicodeDecodeError, LookupError) as err:
-            raise CloudResponseError(resp.status, f"{method} {path} body is not valid text") from err
+            raise CloudResponseError(
+                resp.status, f"{method} {path} body is not valid text"
+            ) from err

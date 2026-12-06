@@ -2,13 +2,24 @@
 
 That keeps the client movable into its own library and testable without HA.
 """
+
 import ast
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).parent.parent / "custom_components" / "gruenbeck_softliq"
-EXPECTED_CLIENT = {"__init__.py", "const.py", "errors.py", "transport.py", "auth.py", "api.py", "realtime.py", "models.py", "redact.py"}
+EXPECTED_CLIENT = {
+    "__init__.py",
+    "const.py",
+    "errors.py",
+    "transport.py",
+    "auth.py",
+    "api.py",
+    "realtime.py",
+    "models.py",
+    "redact.py",
+}
 
 
 def _imports(path: Path) -> set[str]:
@@ -35,5 +46,9 @@ def test_client_is_complete() -> None:
 def test_no_homeassistant_import(path: Path) -> None:
     if not path.exists():
         pytest.fail(f"{path.name} missing")
-    bad = {name for name in _imports(path) if name == "homeassistant" or name.startswith("homeassistant.")}
+    bad = {
+        name
+        for name in _imports(path)
+        if name == "homeassistant" or name.startswith("homeassistant.")
+    }
     assert not bad, f"{path.name} imports {bad}"

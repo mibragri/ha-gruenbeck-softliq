@@ -1,4 +1,5 @@
 """Sign-in (B2C with PKCE), refresh, fallback to sign-in, error mapping."""
+
 import base64
 import hashlib
 import logging
@@ -7,9 +8,20 @@ import time
 import pytest
 from yarl import URL
 
-from custom_components.gruenbeck_softliq.client.auth import Auth, TokenSet, extract_code, parse_settings, pkce_pair
+from custom_components.gruenbeck_softliq.client.auth import (
+    Auth,
+    TokenSet,
+    extract_code,
+    parse_settings,
+    pkce_pair,
+)
 from custom_components.gruenbeck_softliq.client.const import PRODUCTION
-from custom_components.gruenbeck_softliq.client.errors import AuthError, CloudConnectionError, CloudResponseError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.client.errors import (
+    AuthError,
+    CloudConnectionError,
+    CloudResponseError,
+    LoginPageChangedError,
+)
 from custom_components.gruenbeck_softliq.client.transport import Transport
 from tests.fake_cloud import TENANT
 
@@ -28,16 +40,28 @@ def make_auth(session, endpoints, state, *, password=None, tokens=None, saved=No
 def test_pkce_pair_is_s256():
     verifier, challenge = pkce_pair()
     assert 43 <= len(verifier) <= 128
-    expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    expected = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+        .decode()
+        .rstrip("=")
+    )
     assert challenge == expected
 
 
 def test_parse_settings_reads_fields():
     html = 'x\nvar SETTINGS = {"csrf":"c","transId":"t","sanitizerPolicy":sanitize,"hosts":{"tenant":"/t/P","policy":"P"}};\n'
-    assert parse_settings(html) == {"csrf": "c", "trans_id": "t", "policy": "P", "tenant": "/t/P"}
+    assert parse_settings(html) == {
+        "csrf": "c",
+        "trans_id": "t",
+        "policy": "P",
+        "tenant": "/t/P",
+    }
 
 
-@pytest.mark.parametrize("html", ["<html></html>", "var SETTINGS = {broken};\n", 'var SETTINGS = {"csrf":"c"};\n'])
+@pytest.mark.parametrize(
+    "html",
+    ["<html></html>", "var SETTINGS = {broken};\n", 'var SETTINGS = {"csrf":"c"};\n'],
+)
 def test_parse_settings_changed_page(html):
     with pytest.raises(LoginPageChangedError):
         parse_settings(html)
@@ -48,7 +72,12 @@ def test_extract_code_from_location():
 
 
 def test_extract_code_from_body():
-    assert extract_code(None, '<a href="msalx%3a%2f%2fauth%3fstate%3ds%26code%3dXYZ">here</a>') == "XYZ"
+    assert (
+        extract_code(
+            None, '<a href="msalx%3a%2f%2fauth%3fstate%3ds%26code%3dXYZ">here</a>'
+        )
+        == "XYZ"
+    )
 
 
 def test_extract_code_missing():
@@ -93,21 +122,30 @@ async def test_changed_login_page(session, endpoints, state):
 
 async def test_valid_token_is_reused(session, endpoints, state):
     tokens = TokenSet("kept", "r", time.time() + 3600, TENANT)
-    assert await make_auth(session, endpoints, state, tokens=tokens).access_token() == "kept"
+    assert (
+        await make_auth(session, endpoints, state, tokens=tokens).access_token()
+        == "kept"
+    )
     assert state.calls == []
 
 
 async def test_refresh_near_expiry(session, endpoints, state):
     state.refresh_tokens.add("refresh-old")
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
-    assert await make_auth(session, endpoints, state, tokens=tokens).access_token() == "access-1"
+    assert (
+        await make_auth(session, endpoints, state, tokens=tokens).access_token()
+        == "access-1"
+    )
     assert ("POST", f"{TENANT}/SelfAsserted") not in state.calls
 
 
 async def test_rejected_refresh_falls_back_to_sign_in(session, endpoints, state):
     state.refresh_ok = False
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
-    assert await make_auth(session, endpoints, state, tokens=tokens).access_token() == "access-1"
+    assert (
+        await make_auth(session, endpoints, state, tokens=tokens).access_token()
+        == "access-1"
+    )
     assert ("POST", f"{TENANT}/SelfAsserted") in state.calls
 
 
@@ -115,7 +153,9 @@ async def test_rejected_refresh_and_wrong_password(session, endpoints, state):
     state.refresh_ok = False
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
     with pytest.raises(AuthError):
-        await make_auth(session, endpoints, state, password="wrong", tokens=tokens).access_token()
+        await make_auth(
+            session, endpoints, state, password="wrong", tokens=tokens
+        ).access_token()
 
 
 async def test_invalidate_forces_refresh(session, endpoints, state):
@@ -125,16 +165,26 @@ async def test_invalidate_forces_refresh(session, endpoints, state):
     assert await auth.access_token() == "access-2"
 
 
-@pytest.mark.parametrize("tenant", ["@evil.example/x", "//evil.example/x", "/t/../a b", "t/P", ""])
+@pytest.mark.parametrize(
+    "tenant", ["@evil.example/x", "//evil.example/x", "/t/../a b", "t/P", ""]
+)
 def test_parse_settings_rejects_foreign_tenant(tenant):
-    html = 'var SETTINGS = {"csrf":"c","transId":"t","sanitizerPolicy":sanitize,"hosts":{"tenant":"%s","policy":"P"}};\n' % tenant
+    html = (
+        'var SETTINGS = {"csrf":"c","transId":"t","sanitizerPolicy":sanitize,"hosts":{"tenant":"%s","policy":"P"}};\n'
+        % tenant
+    )
     with pytest.raises(LoginPageChangedError):
         parse_settings(html)
 
 
 @pytest.mark.parametrize("tenant", ["@evil.example/x", "//evil.example/x"])
 def test_from_dict_rejects_foreign_tenant(tenant):
-    data = {"access_token": "a", "refresh_token": "r", "expires_on": 1.0, "tenant": tenant}
+    data = {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_on": 1.0,
+        "tenant": tenant,
+    }
     assert TokenSet.from_dict(data) is None
 
 
@@ -144,7 +194,9 @@ def test_tokenset_repr_hides_secrets():
     assert "SECRET-R" not in text
 
 
-async def test_server_error_on_refresh_does_not_resend_password(session, endpoints, state):
+async def test_server_error_on_refresh_does_not_resend_password(
+    session, endpoints, state
+):
     state.token_error_status = 503
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
     with pytest.raises(CloudResponseError):
@@ -176,14 +228,20 @@ SELF_ASSERTED = ("POST", f"{TENANT}/SelfAsserted")
 @pytest.mark.parametrize(
     "setting",
     [
-        {"confirmed_status": 200},  # an interstitial page (new terms, password expired) instead of the redirect
+        {
+            "confirmed_status": 200
+        },  # an interstitial page (new terms, password expired) instead of the redirect
         {"self_asserted_status": 429},  # rate limited instead of checking the password
         {"self_asserted_status": 503},
-        {"token_text": "<html>maintenance</html>"},  # the code exchange answers without JSON
+        {
+            "token_text": "<html>maintenance</html>"
+        },  # the code exchange answers without JSON
         {"token_error_status": 503},
     ],
 )
-async def test_failure_after_the_password_was_sent_needs_the_user(session, endpoints, state, setting):
+async def test_failure_after_the_password_was_sent_needs_the_user(
+    session, endpoints, state, setting
+):
     """Any non-network failure from the SelfAsserted step on: no automatic retry with the password (R13)."""
     for name, value in setting.items():
         setattr(state, name, value)
@@ -193,7 +251,9 @@ async def test_failure_after_the_password_was_sent_needs_the_user(session, endpo
     assert state.calls.count(SELF_ASSERTED) == 1
 
 
-async def test_failed_sign_in_is_not_repeated_by_the_next_caller(session, endpoints, state):
+async def test_failed_sign_in_is_not_repeated_by_the_next_caller(
+    session, endpoints, state
+):
     state.confirmed_status = 200
     auth = make_auth(session, endpoints, state)
     with pytest.raises(LoginPageChangedError):
@@ -212,7 +272,9 @@ async def test_rejected_password_is_not_sent_again(session, endpoints, state):
     assert state.calls.count(SELF_ASSERTED) == 1
 
 
-async def test_failed_sign_in_after_rejected_refresh_is_not_repeated(session, endpoints, state):
+async def test_failed_sign_in_after_rejected_refresh_is_not_repeated(
+    session, endpoints, state
+):
     state.refresh_ok = False
     state.confirmed_status = 200
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
@@ -223,7 +285,9 @@ async def test_failed_sign_in_after_rejected_refresh_is_not_repeated(session, en
     assert state.calls.count(SELF_ASSERTED) == 1
 
 
-async def test_server_error_before_the_password_stays_retryable(session, endpoints, state):
+async def test_server_error_before_the_password_stays_retryable(
+    session, endpoints, state
+):
     state.authorize_status = 503
     auth = make_auth(session, endpoints, state)
     with pytest.raises(CloudResponseError) as err:
@@ -234,7 +298,9 @@ async def test_server_error_before_the_password_stays_retryable(session, endpoin
     assert await auth.access_token() == "access-1"
 
 
-async def test_network_error_after_the_password_stays_retryable(session, endpoints, state, monkeypatch):
+async def test_network_error_after_the_password_stays_retryable(
+    session, endpoints, state, monkeypatch
+):
     auth = make_auth(session, endpoints, state)
     real = auth._transport.request
 
@@ -254,14 +320,22 @@ async def test_network_error_after_the_password_stays_retryable(session, endpoin
     "data",
     [
         {"access_token": "a"},  # incomplete
-        {"access_token": "a", "refresh_token": "r", "expires_on": "soon", "tenant": TENANT},
+        {
+            "access_token": "a",
+            "refresh_token": "r",
+            "expires_on": "soon",
+            "tenant": TENANT,
+        },
     ],
 )
 def test_from_dict_rejects_broken_tokens(data):
     assert TokenSet.from_dict(data) is None
 
 
-@pytest.mark.parametrize(("text", "message"), [("<html>captcha</html>", "not JSON"), ('{"ok": 1}', "no status")])
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [("<html>captcha</html>", "not JSON"), ('{"ok": 1}', "no status")],
+)
 async def test_unreadable_sign_in_answer(session, endpoints, state, text, message):
     state.overrides[f"{TENANT}/SelfAsserted"] = (200, text)
     with pytest.raises(LoginPageChangedError, match=message):
@@ -291,9 +365,14 @@ async def test_refresh_answer_without_token_is_a_rejection(session, endpoints, s
 
 @pytest.mark.parametrize(
     ("body", "cause"),
-    [('{"token_type": "Bearer"}', "without access_token"), ('{"access_token": "a"}', "without expiry")],
+    [
+        ('{"token_type": "Bearer"}', "without access_token"),
+        ('{"access_token": "a"}', "without expiry"),
+    ],
 )
-async def test_token_answer_without_token_or_expiry(session, endpoints, state, body, cause):
+async def test_token_answer_without_token_or_expiry(
+    session, endpoints, state, body, cause
+):
     state.overrides[f"{TENANT}/oauth2/v2.0/token"] = (200, body)
     with pytest.raises(LoginPageChangedError) as err:
         await make_auth(session, endpoints, state).access_token()
@@ -302,7 +381,10 @@ async def test_token_answer_without_token_or_expiry(session, endpoints, state, b
 
 async def test_expiry_from_expires_in_and_kept_refresh_token(session, endpoints, state):
     """A refresh answer may carry expires_in instead of expires_on and no new refresh token."""
-    state.overrides[f"{TENANT}/oauth2/v2.0/token"] = (200, '{"access_token": "new", "expires_in": 3600}')
+    state.overrides[f"{TENANT}/oauth2/v2.0/token"] = (
+        200,
+        '{"access_token": "new", "expires_in": 3600}',
+    )
     saved = []
     tokens = TokenSet("old", "refresh-old", time.time() + 100, TENANT)
     auth = make_auth(session, endpoints, state, tokens=tokens, saved=saved)
