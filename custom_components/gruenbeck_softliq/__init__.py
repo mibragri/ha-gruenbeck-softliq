@@ -1,1 +1,51 @@
 """Grünbeck softliQ (unofficial) integration."""
+from __future__ import annotations
+
+import aiohttp
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
+
+from .client import GruenbeckClient, TokenSet
+from .const import CONF_TOKENS
+from .coordinator import GruenbeckCoordinator
+
+type GruenbeckConfigEntry = ConfigEntry[GruenbeckCoordinator]
+
+PLATFORMS: list[Platform] = []
+
+
+def create_session(hass: HomeAssistant) -> aiohttp.ClientSession:
+    """A session of our own: the sign-in needs its own cookie jar. The caller closes it."""
+    return async_create_clientsession(hass, auto_cleanup=False, cookie_jar=aiohttp.CookieJar(quote_cookie=False))
+
+
+def _create_client(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> GruenbeckClient:
+    session = create_session(hass)
+    entry.async_on_unload(session.close)
+
+    def save_tokens(tokens: TokenSet) -> None:
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKENS: tokens.as_dict()})
+
+    return GruenbeckClient(
+        session,
+        entry.data[CONF_USERNAME],
+        entry.data[CONF_PASSWORD],
+        tokens=TokenSet.from_dict(entry.data.get(CONF_TOKENS)),
+        on_tokens=save_tokens,
+    )
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> bool:
+    coordinator = GruenbeckCoordinator(hass, entry, _create_client(hass, entry))
+    entry.async_on_unload(coordinator.async_shutdown)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
