@@ -42,6 +42,7 @@ class FakeClient:
         self.live_gate: asyncio.Event | None = None
         self.calls: list[str] = []
         self.written: list[dict[str, Any]] = []
+        self.extra_recent: list[dict[str, Any]] = []
 
     def _record(self, name: str) -> None:
         self.calls.append(name)
@@ -88,7 +89,7 @@ class FakeClient:
         return dict(self.realtime)
 
     def recent_responses(self):
-        return [{"method": "GET", "path": f"/api/devices/{self.device_data.id}/", "status": 200, "body": load("device.json")}]
+        return [{"method": "GET", "path": f"/api/devices/{self.device_data.id}/", "status": 200, "body": load("device.json")}, *self.extra_recent]
 
 
 @pytest.fixture
