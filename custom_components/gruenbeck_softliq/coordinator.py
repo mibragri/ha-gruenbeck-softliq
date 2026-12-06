@@ -92,6 +92,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._live_again = False
         self._live_stopped_for_sign_in = False
         self._shutdown = False
+        self._unexpected_logged = False
         # Start of the known firmware hang: live start answered 5xx while REST works. Drives the repair issue only.
         self._repair_since: datetime | None = None
 
@@ -275,9 +276,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                     and self.last_update_success,
                 )
             else:
-                if (
-                    self.data.live_fault_since is None
-                ):  # traceback once per fault, then only a short line
+                # Traceback once until live works again, then only a short line.
+                if not self._unexpected_logged:
+                    self._unexpected_logged = True
                     _LOGGER.exception("Unexpected error in live session")
                 else:
                     _LOGGER.debug(
@@ -315,6 +316,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             )
         )
         self._repair_since = None
+        self._unexpected_logged = False
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     @callback
