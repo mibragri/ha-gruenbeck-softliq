@@ -184,7 +184,6 @@ SENSORS: tuple[GruenbeckSensorDescription, ...] = (
         attrs_fn=_last_date("water_history"),
         native_unit_of_measurement=UnitOfVolume.LITERS,
         device_class=SensorDeviceClass.WATER,
-        exists_fn=lambda d: bool(d.water_history),
     ),
     GruenbeckSensorDescription(
         key="salt_last_day",
@@ -192,7 +191,6 @@ SENSORS: tuple[GruenbeckSensorDescription, ...] = (
         attrs_fn=_last_date("salt_history"),
         native_unit_of_measurement=UnitOfMass.GRAMS,
         device_class=SensorDeviceClass.WEIGHT,
-        exists_fn=lambda d: bool(d.salt_history),
     ),
 )
 
