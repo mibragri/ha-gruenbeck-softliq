@@ -1,0 +1,44 @@
+"""Daylight saving time, buzzer, push and email notifications."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import GruenbeckConfigEntry
+from .coordinator import GruenbeckCoordinator
+from .entity import GruenbeckEntity
+
+SWITCHES = (
+    ("daylight_saving_time", "pdlstauto"),
+    ("buzzer", "pbuzzer"),
+    ("push_notifications", "pallowpushnotification"),
+    ("email_notifications", "pallowemail"),
+)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    coordinator = entry.runtime_data
+    async_add_entities(ParameterSwitch(coordinator, key, param) for key, param in SWITCHES if param in coordinator.data.parameters)
+
+
+class ParameterSwitch(GruenbeckEntity, SwitchEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str) -> None:
+        super().__init__(coordinator, key)
+        self._param = param
+
+    @property
+    def is_on(self) -> bool | None:
+        value = self.coordinator.data.parameters.get(self._param)
+        return None if value is None else bool(value)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_write({self._param: True})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_write({self._param: False})

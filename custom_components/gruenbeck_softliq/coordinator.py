@@ -10,13 +10,13 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .client import AuthError, DailyUsage, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice
+from .client import AuthError, DailyUsage, GruenbeckClient, GruenbeckError, LoginPageChangedError, SoftenerDevice, WriteError
 from .const import CONF_DEVICE_ID, DOMAIN, EVENT_ERROR, ISSUE_LIVE_FAULT
 from .schedule import (
     LIVE_ACTIVE_DELAY_S,
@@ -155,6 +155,9 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             return
         except GruenbeckError as err:
             self._live_failed(err)
+        except Exception:  # noqa: BLE001 - keep the loop alive, fail loudly
+            _LOGGER.exception("Unexpected error in live session")
+            self._live_failed(None)
         else:
             self._live_succeeded(values)
         if self._live_again:
@@ -183,7 +186,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
 
     @callback
-    def _live_failed(self, err: GruenbeckError) -> None:
+    def _live_failed(self, err: GruenbeckError | None) -> None:
         now = dt_util.utcnow()
         since = self.data.live_fault_since or now
         if self.data.live_fault_since is None:
@@ -199,6 +202,30 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 translation_key=ISSUE_LIVE_FAULT,
                 translation_placeholders={"name": self.data.device.name},
             )
+
+    async def async_write(self, changes: dict[str, Any]) -> None:
+        """Write parameters; the state changes only after the device confirms them."""
+        try:
+            confirmed = await self.client.set_parameters(self.device_id, changes)
+        except AuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError("Grünbeck sign-in required") from err
+        except WriteError as err:
+            raise HomeAssistantError(f"Grünbeck did not confirm the change: {err}") from err
+        except GruenbeckError as err:
+            raise HomeAssistantError(f"Grünbeck cloud error: {err}") from err
+        self._publish(replace(self.data, parameters={**self.data.parameters, **confirmed}))
+        await self.async_request_refresh()
+
+    async def async_regenerate(self) -> None:
+        try:
+            await self.client.regenerate(self.device_id)
+        except AuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError("Grünbeck sign-in required") from err
+        except GruenbeckError as err:
+            raise HomeAssistantError(f"Grünbeck cloud error: {err}") from err
+        self.request_live_soon()
 
     @callback
     def _cancel_live(self) -> None:

@@ -14,7 +14,15 @@ from .coordinator import GruenbeckCoordinator
 
 type GruenbeckConfigEntry = ConfigEntry[GruenbeckCoordinator]
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.TIME,
+]
 
 
 def create_session(hass: HomeAssistant) -> aiohttp.ClientSession:
