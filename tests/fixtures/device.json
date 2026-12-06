@@ -1,0 +1,23 @@
+{
+  "type": 18,
+  "hasError": false,
+  "id": "dev-0001",
+  "series": "softliQ.D",
+  "serialNumber": "SN0000TEST",
+  "name": "softliQ.D Test",
+  "register": true,
+  "nextRegeneration": "2030-01-02T03:04:00",
+  "startup": "2020-01-01",
+  "hardwareVersion": "00000001",
+  "mode": 2,
+  "softwareVersion": "01.00",
+  "timeZone": "+01:00",
+  "lastService": "2029-06-01",
+  "errors": [
+    {"isResolved": true, "message": "Test message", "description": "Test description", "type": "warning", "errorCode": 1, "date": "2029-01-01T10:00:00.000"}
+  ],
+  "nominalFlow": 1.8,
+  "rawWater": 20.0,
+  "softWater": 5.0,
+  "unit": 1
+}
