@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import aiohttp
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
@@ -38,14 +38,21 @@ def create_session(hass: HomeAssistant, *, auto_cleanup: bool) -> aiohttp.Client
 
 def _create_client(hass: HomeAssistant, entry: GruenbeckConfigEntry) -> GruenbeckClient:
     session = create_session(hass, auto_cleanup=True)
+    username, password = entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
 
     def save_tokens(tokens: TokenSet) -> None:
+        # Once this client is being unloaded, or reauth/reconfigure stored other credentials, its tokens
+        # are stale: writing them would overwrite the tokens the flow stored for the new sign-in.
+        if entry.state not in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.LOADED):
+            return
+        if entry.data.get(CONF_USERNAME) != username or entry.data.get(CONF_PASSWORD) != password:
+            return
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKENS: tokens.as_dict()})
 
     return GruenbeckClient(
         session,
-        entry.data[CONF_USERNAME],
-        entry.data[CONF_PASSWORD],
+        username,
+        password,
         tokens=TokenSet.from_dict(entry.data.get(CONF_TOKENS)),
         on_tokens=save_tokens,
     )
