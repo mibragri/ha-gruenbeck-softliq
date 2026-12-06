@@ -100,17 +100,15 @@ class Transport:
         """
         path = safe_path(url, secrets)
         async with self._lock:
-            for attempt in (1, 2):
+            response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
+            if response.status == 429 and retry_429:
+                await self._sleep(retry_after_seconds(response.headers))
                 response = await self._send(method, url, path, headers, params, data, json_body, allow_redirects)
-                if response.status == 429:
-                    if attempt == 1 and retry_429:
-                        await self._sleep(retry_after_seconds(response.headers))
-                        continue
-                    raise RateLimitedError(429, f"{method} {path} rate limited")
-                if response.status not in ok:
-                    raise CloudResponseError(response.status, f"{method} {path} returned {response.status}")
-                return response
-        raise AssertionError("unreachable")
+        if response.status == 429:
+            raise RateLimitedError(429, f"{method} {path} rate limited")
+        if response.status not in ok:
+            raise CloudResponseError(response.status, f"{method} {path} returned {response.status}")
+        return response
 
     async def _send(self, method, url, path, headers, params, data, json_body, allow_redirects) -> Response:
         if self._last is not None:
