@@ -73,6 +73,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self._live_unsub: Callable[[], None] | None = None
         self._live_task: asyncio.Task[None] | None = None
         self._live_again = False
+        self._live_stopped_for_sign_in = False
         self._shutdown = False
         # Start of the known firmware hang: live start answered 5xx while REST works. Drives the repair issue only.
         self._repair_since: datetime | None = None
@@ -95,6 +96,10 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             raise UpdateFailed(f"Grünbeck cloud error: {err}") from err
         self._set_backoff(failed=False)
         self._fire_new_errors(device)
+        if self._live_stopped_for_sign_in:
+            # REST works again with the same sign-in, so live may run again (once).
+            self._live_stopped_for_sign_in = False
+            self.start_live()
         # Read self.data only now: a live session may have updated it while we awaited.
         current = self.data
         if current is None:
@@ -202,6 +207,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
                 self.config_entry.async_start_reauth(self.hass)
                 self._cancel_live()  # stop, also a request that came in meanwhile
                 self._live_again = False
+                self._live_stopped_for_sign_in = True
                 return
             if isinstance(err, GruenbeckError):
                 self._live_failed(str(err), firmware_hang=isinstance(err, LiveStartError) and self.last_update_success)
