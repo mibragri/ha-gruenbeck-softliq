@@ -1,5 +1,6 @@
 """Writes are confirmed before the state changes; failures surface as errors."""
 
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -31,6 +32,45 @@ async def test_select_writes_and_shows_confirmed_value(hass, setup_integration, 
     )
     assert client.written == [{"pmode": 1}]
     assert hass.states.get(eid).state == "eco"
+
+
+async def test_write_during_a_poll_is_not_undone(hass, setup_integration, client):
+    """A poll that read the parameters before a confirmed write must not show the old value again."""
+    eid = entity_id(hass, "select", "operation_mode")
+    coordinator = setup_integration.runtime_data
+    read, go_on = asyncio.Event(), asyncio.Event()
+    fetch = client.parameters
+
+    async def parameters_then_wait(device_id):
+        values = await fetch(device_id)
+        if not read.is_set():  # only the poll waits, not the write's own refresh
+            read.set()
+            await go_on.wait()
+        return values
+
+    shown = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: (
+            shown.append(event.data["new_state"].state)
+            if event.data["entity_id"] == eid
+            else None
+        ),
+    )
+    with patch.object(client, "parameters", parameters_then_wait):
+        poll = hass.async_create_task(coordinator.async_refresh())
+        await read.wait()
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": eid, "option": "eco"},
+            blocking=True,
+        )
+        go_on.set()
+        await poll
+    await hass.async_block_till_done()
+    assert coordinator.data.parameters["pmode"] == 1
+    assert shown == ["eco"]
 
 
 async def test_failed_write_keeps_state(hass, setup_integration, client):
