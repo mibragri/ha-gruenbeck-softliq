@@ -56,7 +56,5 @@ async def async_get_config_entry_diagnostics(
             "salt": len(data.salt_history),
             "water": len(data.water_history),
         },
-        "recent_responses": redact(
-            _plain(coordinator.client.recent_responses()), secrets
-        ),
+        "recent_responses": redact(coordinator.client.recent_responses(), secrets),
     }

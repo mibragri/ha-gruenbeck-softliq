@@ -24,7 +24,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import GruenbeckConfigEntry
-from .const import HARDNESS_UNITS, REGENERATION_STEPS
+from .const import REGENERATION_STEPS, hardness_unit
 from .coordinator import GruenbeckCoordinator, SoftenerData
 from .entity import GruenbeckEntity
 
@@ -61,7 +61,7 @@ def _aware(value: datetime | None) -> datetime | None:
 
 
 def _hardness_unit(data: SoftenerData) -> str | None:
-    return HARDNESS_UNITS.get(data.device.hardness_unit or 1)
+    return hardness_unit(data.device.hardness_unit)
 
 
 def _last(history: str) -> Callable[[SoftenerData], Any]:

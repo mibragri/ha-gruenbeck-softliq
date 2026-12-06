@@ -45,29 +45,30 @@ HTML_HEADERS = {
     "Accept-Language": "de-de",
     "User-Agent": USER_AGENT_APP,
 }
-TOKEN_HEADERS = {
-    "Accept": "application/json",
-    "Accept-Language": "de-de",
-    "User-Agent": USER_AGENT_APP,
+# The app's MSAL client fingerprint, sent both as token headers and as authorize parameters.
+MSAL_CLIENT = {
     "x-client-SKU": "MSAL.iOS",
     "x-client-Ver": "0.8.0",
     "x-client-OS": "14.3",
     "x-client-DM": "iPhone",
 }
+TOKEN_HEADERS = {
+    "Accept": "application/json",
+    "Accept-Language": "de-de",
+    "User-Agent": USER_AGENT_APP,
+    **MSAL_CLIENT,
+}
 AUTHORIZE_PARAMS = {
-    "x-client-Ver": "0.8.0",
+    **MSAL_CLIENT,
     "client_info": "1",
     "response_type": "code",
     "code_challenge_method": "S256",
-    "x-client-OS": "14.3",
     "scope": SCOPE,
-    "x-client-SKU": "MSAL.iOS",
     "x-client-CPU": "64",
     "redirect_uri": REDIRECT_URI,
     "client_id": CLIENT_ID,
     "haschrome": "1",
     "return-client-request-id": "true",
-    "x-client-DM": "iPhone",
 }
 
 
