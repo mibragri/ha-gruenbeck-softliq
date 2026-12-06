@@ -66,6 +66,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         self.device_id: str = entry.data[CONF_DEVICE_ID]
         self._failures = 0
         self._history_fetched: float | None = None
+        self._history_failing = False
         self._seen_errors: set[tuple[Any, ...]] = set()
         self._errors_primed = False
         self._live_unsub: Callable[[], None] | None = None
@@ -79,11 +80,7 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
         try:
             device = await self.client.device(self.device_id)
             parameters = await self.client.parameters(self.device_id)
-            salt = water = None
-            if history_due(self._history_fetched, time.monotonic()):
-                salt = tuple(await self.client.salt_history(self.device_id))
-                water = tuple(await self.client.water_history(self.device_id))
-                self._history_fetched = time.monotonic()
+            salt, water = await self._fetch_history()
         except AuthError as err:
             raise ConfigEntryAuthFailed("Grünbeck sign-in required") from err
         except LoginPageChangedError as err:
@@ -108,6 +105,27 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             salt_history=salt if salt is not None else current.salt_history,
             water_history=water if water is not None else current.water_history,
         )
+
+    async def _fetch_history(self) -> tuple[tuple[DailyUsage, ...] | None, tuple[DailyUsage, ...] | None]:
+        """Hourly history; a failure keeps the previous values and is retried an hour later."""
+        if not history_due(self._history_fetched, time.monotonic()):
+            return None, None
+        try:
+            salt = tuple(await self.client.salt_history(self.device_id))
+            water = tuple(await self.client.water_history(self.device_id))
+        except (AuthError, LoginPageChangedError):
+            raise
+        except GruenbeckError as err:
+            self._history_fetched = time.monotonic()
+            if not self._history_failing:
+                _LOGGER.warning("Grünbeck history not available, keeping the previous values: %s", self._mask(str(err)))
+            self._history_failing = True
+            return None, None
+        self._history_fetched = time.monotonic()
+        if self._history_failing:
+            _LOGGER.info("Grünbeck history available again")
+        self._history_failing = False
+        return salt, water
 
     def _set_backoff(self, *, failed: bool) -> None:
         self._failures = self._failures + 1 if failed else 0

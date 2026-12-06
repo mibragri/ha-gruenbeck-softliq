@@ -39,6 +39,7 @@ class FakeClient:
         self.error: Exception | None = None
         self.live_error: Exception | None = None
         self.write_error: Exception | None = None
+        self.history_error: Exception | None = None
         self.live_gate: asyncio.Event | None = None
         self.live_cancel_error: Exception | None = None  # raised instead of the cancellation, like a detached session
         self.calls: list[str] = []
@@ -64,6 +65,8 @@ class FakeClient:
 
     async def salt_history(self, device_id):
         self._record("salt_history")
+        if self.history_error is not None:
+            raise self.history_error
         return list(self.salt)
 
     async def water_history(self, device_id):
