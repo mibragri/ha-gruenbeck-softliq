@@ -1,0 +1,64 @@
+"""REST polling: data, hourly history, backoff, auth failure, error events."""
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+from pytest_homeassistant_custom_component.common import async_capture_events
+
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, DeviceError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.const import EVENT_ERROR
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import ConfigEntryAuthFailed
+
+
+async def test_setup_loads_data(hass, setup_integration, client):
+    assert setup_integration.state is ConfigEntryState.LOADED
+    data = setup_integration.runtime_data.data
+    assert data.device.id == "dev-0001"
+    assert data.parameters["pmode"] == 2
+    assert data.water_history[-1].value == 140.0
+    assert data.live_ok is False
+
+
+async def test_history_only_hourly(hass, setup_integration, client):
+    await setup_integration.runtime_data.async_refresh()
+    assert client.calls.count("salt_history") == 1
+    assert client.calls.count("device") == 2
+
+
+async def test_backoff_and_recovery(hass, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    client.error = CloudConnectionError("down")
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(seconds=60)
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(seconds=120)
+    client.error = None
+    await coordinator.async_refresh()
+    assert coordinator.update_interval == timedelta(seconds=360)
+    assert coordinator.last_update_success
+
+
+async def test_login_page_changed_message(hass, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    client.error = LoginPageChangedError("SETTINGS block not found")
+    await coordinator.async_refresh()
+    assert "login page structure changed" in str(coordinator.last_exception)
+
+
+async def test_auth_error_needs_reauth(hass, setup_integration, client):
+    coordinator = setup_integration.runtime_data
+    client.error = AuthError("rejected")
+    await coordinator.async_refresh()
+    assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+
+
+async def test_new_error_fires_event(hass, setup_integration, client):
+    events = async_capture_events(hass, EVENT_ERROR)
+    new = DeviceError(code=7, message="Salt low", description="Refill", type="warning", resolved=False, date=datetime(2030, 1, 1, tzinfo=UTC))
+    client.device_data = replace(client.device_data, errors=(new,), has_error=True)
+    coordinator = setup_integration.runtime_data
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert len(events) == 1
+    assert events[0].data["code"] == 7 and events[0].data["message"] == "Salt low"
