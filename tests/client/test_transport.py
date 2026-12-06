@@ -32,7 +32,19 @@ async def server():
     async def badtext(request):
         return web.Response(body=b"\xff\xfe\xfa", content_type="text/plain", charset="utf-8")
 
+    async def huge(request):
+        return web.Response(body=b"x" * 5_000_000, content_type="text/plain")
+
+    async def big(request):
+        return web.Response(body=b"y" * 1_500_000, content_type="text/plain")
+
+    async def latin(request):
+        return web.Response(body="Grünbeck".encode("latin-1"), content_type="text/plain", charset="latin-1")
+
     app = web.Application()
+    app.router.add_get("/huge", huge)
+    app.router.add_get("/big", big)
+    app.router.add_get("/latin", latin)
     app.router.add_get("/api/devices/{id}/x", device)
     app.router.add_get("/badtext", badtext)
     app.router.add_get("/ok", ok)
@@ -127,3 +139,19 @@ def test_safe_path():
     assert safe_path("https://h/api/devices/SN123/x?a=1") == "/api/devices/<device>/x"
     assert safe_path("https://h/api/other") == "/api/other"
     assert safe_path("https://h/api/devices/softliQ.D/SN1/x", ("softliQ.D/SN1",)) == "/api/devices/<device>/x"
+
+
+async def test_oversized_body_is_refused(server, session):
+    with pytest.raises(CloudResponseError) as err:
+        await make(session, []).request("GET", str(server.make_url("/huge")))
+    assert "answer too large" in str(err.value) and err.value.status == 200
+
+
+async def test_large_body_below_the_cap_is_read_completely(server, session):
+    response = await make(session, []).request("GET", str(server.make_url("/big")))
+    assert len(response.text) == 1_500_000
+
+
+async def test_body_uses_the_response_charset(server, session):
+    response = await make(session, []).request("GET", str(server.make_url("/latin")))
+    assert response.text == "Grünbeck"
