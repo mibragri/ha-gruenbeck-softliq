@@ -53,31 +53,38 @@ class Api:
     async def _call(
         self, method: str, path: str, *, device_id: str = "", json_body: Any = None, ok: tuple[int, ...] = (200,)
     ) -> Response:
-        """device_id is the id inside path; errors and logs mask all of it, even when it contains "/"."""
+        """device_id is the id inside path; errors and logs mask all of it, even when it contains "/".
+
+        A 401 renews the token once and repeats the call.
+        """
         secrets = (device_id,) if device_id else ()
-        for attempt in (1, 2):
-            token = await self._auth.access_token()
-            try:
-                response = await self._transport.request(
-                    method,
-                    self._base + path,
-                    params={"api-version": API_VERSION},
-                    headers={**API_HEADERS, "Authorization": f"Bearer {token}"},
-                    json_body=json_body,
-                    ok=(*ok, 401),
-                    secrets=secrets,
-                )
-            except CloudResponseError as err:
-                self.recent.append({"method": method, "path": path, "status": err.status, "body": None})
-                raise
-            self.recent.append({"method": method, "path": path, "status": response.status, "body": _body(response.text)})
-            if response.status == 401 and attempt == 1:
-                self._auth.invalidate()
-                continue
-            if response.status == 401:
-                raise CloudResponseError(401, f"{method} {safe_path(self._base + path, secrets)} unauthorized after token refresh")
-            return response
-        raise AssertionError("unreachable")
+        response = await self._send(method, path, secrets, json_body, ok)
+        if response.status == 401:
+            self._auth.invalidate()
+            response = await self._send(method, path, secrets, json_body, ok)
+        if response.status == 401:
+            raise CloudResponseError(401, f"{method} {safe_path(self._base + path, secrets)} unauthorized after token refresh")
+        return response
+
+    async def _send(
+        self, method: str, path: str, secrets: tuple[str, ...], json_body: Any, ok: tuple[int, ...]
+    ) -> Response:
+        token = await self._auth.access_token()
+        try:
+            response = await self._transport.request(
+                method,
+                self._base + path,
+                params={"api-version": API_VERSION},
+                headers={**API_HEADERS, "Authorization": f"Bearer {token}"},
+                json_body=json_body,
+                ok=(*ok, 401),
+                secrets=secrets,
+            )
+        except CloudResponseError as err:
+            self.recent.append({"method": method, "path": path, "status": err.status, "body": None})
+            raise
+        self.recent.append({"method": method, "path": path, "status": response.status, "body": _body(response.text)})
+        return response
 
     async def devices(self) -> list[SoftenerDevice]:
         data = (await self._call("GET", "/api/devices")).json()
