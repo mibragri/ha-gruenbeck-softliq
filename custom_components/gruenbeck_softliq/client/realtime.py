@@ -118,6 +118,7 @@ class LiveSession:
                 answer.status, "live negotiate answer without connectionId"
             )
         try:
+            # No heartbeat: a session is short (setup plus duration), and aiohttp re-arms its heartbeat timer after close.
             ws = await self._transport.session.ws_connect(
                 f"{self._endpoints.signalr_ws}/client/",
                 params={
@@ -125,7 +126,7 @@ class LiveSession:
                     "id": str(body["connectionId"]),
                     "access_token": ws_token,
                 },
-                headers=WS_HEADERS,  # no heartbeat: sessions last seconds; aiohttp re-arms its timer after close
+                headers=WS_HEADERS,
             )
         except (aiohttp.ClientError, TimeoutError) as err:
             # from None: aiohttp's own error text can carry the URL with the access token

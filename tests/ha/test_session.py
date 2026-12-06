@@ -91,6 +91,5 @@ async def test_failed_platform_unload_keeps_live_running(hass, setup_integration
     ):
         assert not await async_unload_entry(hass, setup_integration)
     assert not coordinator._shutdown
-    assert (
-        coordinator._live_unsub is not None
-    )  # the first live session is still scheduled
+    # the first live session is still scheduled
+    assert coordinator._live_unsub is not None
