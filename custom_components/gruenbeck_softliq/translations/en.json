@@ -86,7 +86,7 @@
           "displacement": "Displacement",
           "backwashing": "Backwashing",
           "washing_out": "Washing out",
-          "unknown": "Unknown"
+          "other": "Other"
         }
       },
       "regeneration_step_remaining": {"name": "Regeneration step remaining"},
