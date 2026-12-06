@@ -1,0 +1,13 @@
+{
+  "domain": "gruenbeck_softliq",
+  "name": "Grünbeck softliQ (unofficial)",
+  "codeowners": ["@mibragri"],
+  "config_flow": true,
+  "documentation": "https://github.com/mibragri/ha-gruenbeck-softliq",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/mibragri/ha-gruenbeck-softliq/issues",
+  "loggers": ["custom_components.gruenbeck_softliq"],
+  "requirements": [],
+  "version": "0.1.0"
+}
