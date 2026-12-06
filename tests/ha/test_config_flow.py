@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, LoginPageChangedError
+from custom_components.gruenbeck_softliq.client import AuthError, CloudConnectionError, LoginPageChangedError, TokenSet
 from custom_components.gruenbeck_softliq.const import CONF_DEVICE_ID, CONF_TOKENS, DOMAIN, OLD_DOMAIN
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
@@ -32,7 +32,7 @@ async def test_credentials_flow(hass, client):
     with patch(VALIDATE, AsyncMock(return_value=[client.device_data])):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {**CREDS, CONF_DEVICE_ID: "dev-0001"}
+    assert result["data"] == {**CREDS, CONF_DEVICE_ID: "dev-0001", CONF_TOKENS: None}
     assert result["result"].unique_id == "dev-0001"
 
 
@@ -179,3 +179,57 @@ async def test_reauth_shows_login_page_changed(hass, entry):
     with patch(VALIDATE, AsyncMock(side_effect=LoginPageChangedError("x"))):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSWORD: "p"})
     assert result["step_id"] == "reauth_confirm" and result["errors"] == {"base": "login_page_changed"}
+
+
+TOKENS = TokenSet("acc-flow", "ref-flow", 4102444800.0, "/tenant.example/B2C_1A_SignInUp")
+
+
+def signing_in(devices):
+    """validate_account stand-in that reports tokens like a real sign-in."""
+
+    async def validate(hass, username, password, *, on_tokens=None):
+        if on_tokens is not None:
+            on_tokens(TOKENS)
+        return devices
+
+    return validate
+
+
+async def test_sign_in_tokens_are_kept_for_setup(hass, client):
+    """Setup reuses the flow's tokens instead of sending the password a second time."""
+    result = await start(hass)
+    with patch(VALIDATE, signing_in([client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CREDS)
+    assert result["data"][CONF_TOKENS] == TOKENS.as_dict()
+
+
+async def test_reauth_keeps_new_tokens(hass, entry, client):
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    with patch(VALIDATE, signing_in([client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_PASSWORD: "new-password"})
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_TOKENS] == TOKENS.as_dict()
+
+
+async def test_reconfigure_keeps_new_tokens(hass, entry, client):
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    with patch(VALIDATE, signing_in([client.device_data])):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_USERNAME: "new@example.invalid", CONF_PASSWORD: "p"})
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_TOKENS] == TOKENS.as_dict()
+
+
+async def test_validate_account_reports_tokens(hass, client):
+    from custom_components.gruenbeck_softliq.config_flow import validate_account
+
+    session = MagicMock(detach=MagicMock())
+    fake = MagicMock()
+    fake.devices = AsyncMock(return_value=[client.device_data])
+    saved = []
+    with patch("custom_components.gruenbeck_softliq.config_flow.create_session", return_value=session), patch(
+        "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient", return_value=fake
+    ) as factory:
+        await validate_account(hass, "u", "p", on_tokens=saved.append)
+    assert factory.call_args.kwargs["on_tokens"] == saved.append
