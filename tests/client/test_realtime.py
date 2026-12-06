@@ -61,7 +61,7 @@ def live(session, endpoints, state):
         Auth(transport, state.username, state.password, endpoints=endpoints),
         endpoints,
     )
-    return LiveSession(session, transport, api, endpoints)
+    return LiveSession(transport, api, endpoints)
 
 
 async def test_collect_returns_pushed_values(live, state):
@@ -100,7 +100,7 @@ async def test_silent_server_is_bounded_by_budget(session, endpoints, state):
         Auth(transport, state.username, state.password, endpoints=endpoints),
         endpoints,
     )
-    short = LiveSession(session, transport, api, endpoints, margin=0.5)
+    short = LiveSession(transport, api, endpoints, margin=0.5)
     state.ws_silent = True
     started = time.monotonic()
     with pytest.raises(CloudConnectionError):
@@ -131,7 +131,7 @@ async def test_slow_setup_and_leave_keep_the_collected_values(
         await leave(device_id)
 
     api.realtime_enter, api.realtime_leave = slow_enter, slow_leave
-    live = LiveSession(session, transport, api, endpoints, margin=1.0)
+    live = LiveSession(transport, api, endpoints, margin=1.0)
     assert await live.collect("dev-0001", "SN0000TEST", 0.5) == state.realtime
     assert ("POST", "/api/devices/dev-0001/realtime/leave") in state.calls
 
@@ -152,7 +152,7 @@ async def test_setup_that_never_completes_fails_within_the_margin(
         await asyncio.sleep(30)
 
     api.realtime_enter = hanging_enter
-    live = LiveSession(session, transport, api, endpoints, margin=0.5)
+    live = LiveSession(transport, api, endpoints, margin=0.5)
     started = time.monotonic()
     with pytest.raises(CloudConnectionError, match="setup"):
         await live.collect("dev-0001", "SN0000TEST", 5)

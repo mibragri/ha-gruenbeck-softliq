@@ -71,7 +71,7 @@ class GruenbeckClient:
             on_tokens=on_tokens,
         )
         self._api = Api(transport, auth, endpoints)
-        self._live = LiveSession(session, transport, self._api, endpoints)
+        self._live = LiveSession(transport, self._api, endpoints)
 
     async def devices(self) -> list[SoftenerDevice]:
         """Softeners of the account."""

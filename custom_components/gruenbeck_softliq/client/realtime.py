@@ -4,11 +4,9 @@ No connection is held between sessions; the caller decides when the next one run
 """
 
 import asyncio
-from collections.abc import Callable
 import contextlib
 import json
 import logging
-import time
 from typing import Any
 
 import aiohttp
@@ -73,19 +71,15 @@ class LiveSession:
 
     def __init__(
         self,
-        session: aiohttp.ClientSession,
         transport: Transport,
         api: Api,
         endpoints: Endpoints = PRODUCTION,
-        clock: Callable[[], float] = time.monotonic,
         margin: float = 30.0,
     ) -> None:
-        """Use the given HTTP session, transport and REST API."""
-        self._session = session
+        """Use the given transport (and its HTTP session) and REST API."""
         self._transport = transport
         self._api = api
         self._endpoints = endpoints
-        self._clock = clock
         self._margin = margin
 
     async def collect(
@@ -124,7 +118,7 @@ class LiveSession:
                 answer.status, "live negotiate answer without connectionId"
             )
         try:
-            ws = await self._session.ws_connect(
+            ws = await self._transport.session.ws_connect(
                 f"{self._endpoints.signalr_ws}/client/",
                 params={
                     "hub": HUB,
@@ -150,8 +144,9 @@ class LiveSession:
             entered = True
             values.update(_without_id(await self._api.realtime_refresh(device_id)))
             setup.reschedule(None)
-            deadline = self._clock() + duration
-            while not closed and (remaining := deadline - self._clock()) > 0:
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + duration
+            while not closed and (remaining := deadline - loop.time()) > 0:
                 try:
                     message = await ws.receive(timeout=remaining)
                 except TimeoutError:
@@ -165,7 +160,7 @@ class LiveSession:
                 values.update(found)
         finally:
             try:
-                if entered and not self._session.closed:
+                if entered and not self._transport.session.closed:
                     try:
                         await self._api.realtime_leave(device_id)
                     except Exception as err:  # noqa: BLE001 - must not replace a cancellation or the real error
