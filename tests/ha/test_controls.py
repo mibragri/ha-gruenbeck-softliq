@@ -1,0 +1,66 @@
+"""Writes are confirmed before the state changes; failures surface as errors."""
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from custom_components.gruenbeck_softliq.client import WriteError
+from custom_components.gruenbeck_softliq.const import DOMAIN
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+
+
+def entity_id(hass, platform, key):
+    found = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"dev-0001_{key}")
+    assert found, f"{platform}.{key} not registered"
+    return found
+
+
+async def test_select_writes_and_shows_confirmed_value(hass, setup_integration, client):
+    eid = entity_id(hass, "select", "operation_mode")
+    assert hass.states.get(eid).state == "comfort"
+    await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "eco"}, blocking=True)
+    assert client.written == [{"pmode": 1}]
+    assert hass.states.get(eid).state == "eco"
+
+
+async def test_failed_write_keeps_state(hass, setup_integration, client):
+    eid = entity_id(hass, "select", "operation_mode")
+    client.write_error = WriteError("the device reports pmode=2 instead of 1")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "eco"}, blocking=True)
+    assert hass.states.get(eid).state == "comfort"
+
+
+async def test_number_and_switch(hass, setup_integration, client):
+    num = entity_id(hass, "number", "raw_water_hardness_setting")
+    assert hass.states.get(num).attributes["unit_of_measurement"] == "°dH"
+    await hass.services.async_call("number", "set_value", {"entity_id": num, "value": 22}, blocking=True)
+    sw = entity_id(hass, "switch", "push_notifications")
+    await hass.services.async_call("switch", "turn_off", {"entity_id": sw}, blocking=True)
+    assert client.written == [{"prawhard": 22}, {"pallowpushnotification": False}]
+    assert hass.states.get(sw).state == "off"
+
+
+async def test_time_entity(hass, setup_integration, client):
+    registry = er.async_get(hass)
+    eid = entity_id(hass, "time", "regeneration_time_mo_1")
+    registry.async_update_entity(eid, disabled_by=None)
+    # The reload creates the client again; keep it the fake one (no network in tests).
+    with patch("custom_components.gruenbeck_softliq._create_client", return_value=client):
+        await hass.config_entries.async_reload(setup_integration.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "02:00:00"
+    await hass.services.async_call("time", "set_value", {"entity_id": eid, "time": "03:30:00"}, blocking=True)
+    assert client.written[-1] == {"pregmo1": "03:30"}
+
+
+async def test_regenerate_button_triggers_live(hass, freezer, setup_integration, client):
+    eid = entity_id(hass, "button", "regenerate")
+    await hass.services.async_call("button", "press", {"entity_id": eid}, blocking=True)
+    assert "regenerate" in client.calls
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert client.calls.count("live") == 1

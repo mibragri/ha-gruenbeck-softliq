@@ -93,3 +93,13 @@ async def test_auth_error_marks_live_down_and_stops(hass, freezer, setup_integra
     assert setup_integration.runtime_data.data.realtime["msaltrange"] == 60
     await advance(hass, freezer, 900)
     assert client.calls.count("live") == 2
+
+
+async def test_unexpected_error_is_logged_and_loop_continues(hass, freezer, setup_integration, client, caplog):
+    client.live_error = RuntimeError("boom")
+    await advance(hass, freezer, 11)
+    data = setup_integration.runtime_data.data
+    assert not data.live_ok and data.live_fault_since is not None
+    assert "Unexpected error in live session" in caplog.text
+    await advance(hass, freezer, 900)
+    assert client.calls.count("live") == 2

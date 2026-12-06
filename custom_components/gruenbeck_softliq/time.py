@@ -1,0 +1,43 @@
+"""Regeneration times per weekday (three slots each), for the fixed-times mode."""
+from __future__ import annotations
+
+from datetime import time
+
+from homeassistant.components.time import TimeEntity
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import GruenbeckConfigEntry
+from .client.models import parse_hhmm
+from .const import WEEKDAYS
+from .coordinator import GruenbeckCoordinator
+from .entity import GruenbeckEntity
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    coordinator = entry.runtime_data
+    async_add_entities(
+        RegenerationTime(coordinator, day, slot)
+        for day in WEEKDAYS
+        for slot in (1, 2, 3)
+        if f"preg{day}{slot}" in coordinator.data.parameters
+    )
+
+
+class RegenerationTime(GruenbeckEntity, TimeEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: GruenbeckCoordinator, day: str, slot: int) -> None:
+        super().__init__(coordinator, f"regeneration_time_{day}_{slot}")
+        self._attr_translation_key = f"regeneration_time_{day}"
+        self._attr_translation_placeholders = {"slot": str(slot)}
+        self._param = f"preg{day}{slot}"
+
+    @property
+    def native_value(self) -> time | None:
+        return parse_hhmm(self.coordinator.data.parameters.get(self._param))
+
+    async def async_set_value(self, value: time) -> None:
+        await self.coordinator.async_write({self._param: value.strftime("%H:%M")})

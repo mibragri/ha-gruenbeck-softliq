@@ -1,0 +1,44 @@
+"""Raw and soft water hardness settings."""
+from __future__ import annotations
+
+from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import GruenbeckConfigEntry
+from .const import HARDNESS_UNITS
+from .coordinator import GruenbeckCoordinator
+from .entity import GruenbeckEntity
+
+NUMBERS = (("raw_water_hardness_setting", "prawhard"), ("soft_water_hardness_setting", "psetsoft"))
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GruenbeckConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    coordinator = entry.runtime_data
+    async_add_entities(HardnessNumber(coordinator, key, param) for key, param in NUMBERS if param in coordinator.data.parameters)
+
+
+class HardnessNumber(GruenbeckEntity, NumberEntity):
+    """The device rejects values it does not accept; the write then fails visibly."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+
+    def __init__(self, coordinator: GruenbeckCoordinator, key: str, param: str) -> None:
+        super().__init__(coordinator, key)
+        self._param = param
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.data.parameters.get(self._param)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return HARDNESS_UNITS.get(self.coordinator.data.parameters.get("phunit") or 1)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.coordinator.async_write({self._param: int(value)})

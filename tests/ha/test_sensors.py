@@ -47,3 +47,23 @@ async def test_error_sensor(hass, setup_integration):
     problem = state_of(hass, "binary_sensor", "has_error")
     assert problem.state == "off"
     assert problem.attributes["errors"] == []
+
+
+async def test_live_and_cloud_failures_are_told_apart(hass, freezer, setup_integration, client):
+    from custom_components.gruenbeck_softliq.client import CloudConnectionError, CloudResponseError
+
+    await go_live(hass, freezer)
+    assert state_of(hass, "sensor", "salt_range").state == "60"
+    client.live_error = CloudResponseError(500, "x")
+    freezer.tick(timedelta(seconds=900))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "sensor", "salt_range").state == STATE_UNAVAILABLE
+    assert state_of(hass, "binary_sensor", "live_connection").state == "off"
+    assert state_of(hass, "sensor", "last_live").state != STATE_UNAVAILABLE
+    assert state_of(hass, "binary_sensor", "cloud_connection").state == "on"
+    client.error = CloudConnectionError("down")
+    await setup_integration.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    cloud = state_of(hass, "binary_sensor", "cloud_connection")
+    assert cloud.state == "off"
