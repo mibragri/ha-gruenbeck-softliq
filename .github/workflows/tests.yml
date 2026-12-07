@@ -20,5 +20,17 @@ jobs:
       - name: ruff
         run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
       - name: mypy
-        run: .venv/bin/mypy --strict custom_components/gruenbeck_softliq
+        run: .venv/bin/mypy
       - run: .venv/bin/pytest -q --cov=custom_components.gruenbeck_softliq --cov-branch --cov-report=term-missing --cov-fail-under=100
+
+  pytest-oldest-supported:
+    # Oldest Home Assistant named in hacs.json (2026.3.x). Coverage is enforced only on the
+    # newest release above: lines and branches that exist for one version only are covered by
+    # the two runs together, so no coverage gate here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: uv venv --python 3.14 .venv
+      - run: uv pip install --python .venv -r requirements_test_min.txt
+      - run: .venv/bin/pytest -q
