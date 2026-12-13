@@ -6,7 +6,7 @@ from typing import Any, NamedTuple
 
 from .auth import Auth
 from .const import API_VERSION, PRODUCTION, USER_AGENT_APP, Endpoints
-from .errors import AuthError, CloudResponseError, LiveStartError, WriteError
+from .errors import CloudResponseError, LiveStartError, TokenRejectedError, WriteError
 from .models import DailyUsage, SoftenerDevice, parse_hhmm, parse_history
 from .transport import Transport, safe_path
 
@@ -94,7 +94,7 @@ class Api:
             self._auth.invalidate()
             answer = await self._send(method, path, secrets, json_body, ok, live)
         if answer.status == 401:
-            raise AuthError(
+            raise TokenRejectedError(
                 f"{method} {safe_path(self._base + path, secrets)} unauthorized after token refresh"
             )
         return answer

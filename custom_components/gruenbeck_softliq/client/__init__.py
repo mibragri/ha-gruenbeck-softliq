@@ -17,6 +17,7 @@ from .errors import (
     LiveStartError,
     LoginPageChangedError,
     RateLimitedError,
+    TokenRejectedError,
     WriteError,
 )
 from .models import DailyUsage, DeviceError, SoftenerDevice
@@ -40,6 +41,7 @@ __all__ = [
     "LoginPageChangedError",
     "RateLimitedError",
     "SoftenerDevice",
+    "TokenRejectedError",
     "TokenSet",
     "WriteError",
     "mask",

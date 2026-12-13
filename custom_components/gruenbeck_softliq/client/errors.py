@@ -27,7 +27,11 @@ class LiveStartError(CloudResponseError):
 
 
 class AuthError(GruenbeckError):
-    """The cloud rejected the credentials or the refresh token."""
+    """The cloud rejected the credentials or the refresh token, or refused access with a fresh token (TokenRejectedError)."""
+
+
+class TokenRejectedError(AuthError):
+    """The API refused a freshly issued token: the sign-in worked, access to the data did not."""
 
 
 class LoginPageChangedError(GruenbeckError):

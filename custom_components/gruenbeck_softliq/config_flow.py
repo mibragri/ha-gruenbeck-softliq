@@ -13,6 +13,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import AbortFlow
 
 from . import create_session
 from .client import (
@@ -21,6 +22,7 @@ from .client import (
     GruenbeckError,
     LoginPageChangedError,
     SoftenerDevice,
+    TokenRejectedError,
     TokenSet,
 )
 from .const import CONF_DEVICE_ID, CONF_TOKENS, DOMAIN, OLD_DOMAIN
@@ -39,13 +41,18 @@ async def validate_account(
     password: str,
     *,
     on_tokens: Callable[[TokenSet], None] | None = None,
+    entry: ConfigEntry | None = None,
 ) -> list[SoftenerDevice]:
-    """Sign in once and list the softeners of the account; on_tokens receives the tokens of that sign-in."""
+    """Sign in once, list the softeners and verify access to an existing entry's device."""
     session = create_session(hass, auto_cleanup=False)
     try:
-        return await GruenbeckClient(
-            session, username, password, on_tokens=on_tokens
-        ).devices()
+        client = GruenbeckClient(session, username, password, on_tokens=on_tokens)
+        devices = await client.devices()
+        if entry is not None and devices:
+            if entry.unique_id not in {d.id for d in devices}:
+                raise AbortFlow("wrong_account")
+            await client.device(entry.data[CONF_DEVICE_ID])
+        return devices
     finally:
         session.detach()
 
@@ -70,12 +77,18 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
             if e.data.get(CONF_USERNAME) and e.data.get(CONF_PASSWORD)
         ]
 
-    async def _try_login(self, username: str, password: str) -> dict[str, str]:
+    async def _try_login(
+        self, username: str, password: str, *, entry: ConfigEntry | None = None
+    ) -> dict[str, str]:
         tokens: list[TokenSet] = []
         try:
             devices = await validate_account(
-                self.hass, username, password, on_tokens=tokens.append
+                self.hass, username, password, on_tokens=tokens.append, entry=entry
             )
+        except AbortFlow:
+            raise
+        except TokenRejectedError:
+            return {"base": "access_denied"}
         except AuthError:
             return {"base": "invalid_auth"}
         except LoginPageChangedError:
@@ -186,11 +199,9 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = await self._try_login(
-                entry.data[CONF_USERNAME], user_input[CONF_PASSWORD]
+                entry.data[CONF_USERNAME], user_input[CONF_PASSWORD], entry=entry
             )
             if not errors:
-                if entry.unique_id not in {d.id for d in self._devices}:
-                    return self.async_abort(reason="wrong_account")
                 return self.async_update_reload_and_abort(
                     entry,
                     data_updates={
@@ -213,11 +224,9 @@ class GruenbeckSoftliqConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = await self._try_login(
-                user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
+                user_input[CONF_USERNAME], user_input[CONF_PASSWORD], entry=entry
             )
             if not errors:
-                if entry.unique_id not in {d.id for d in self._devices}:
-                    return self.async_abort(reason="wrong_account")
                 return self.async_update_reload_and_abort(
                     entry,
                     data_updates={

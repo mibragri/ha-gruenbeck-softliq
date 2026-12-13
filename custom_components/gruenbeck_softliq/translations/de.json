@@ -39,6 +39,7 @@
       }
     },
     "error": {
+      "access_denied": "Grünbeck hat die Anmeldung angenommen, aber den Zugriff auf die Gerätedaten verweigert. Versuche es später noch einmal. Bleibt es so, prüfe das Konto in der Grünbeck-App.",
       "invalid_auth": "Grünbeck hat E-Mail-Adresse oder Passwort abgelehnt.",
       "cannot_connect": "Die Grünbeck-Cloud war nicht erreichbar.",
       "login_page_changed": "Grünbeck hat nicht die erwartete Anmeldeseite gezeigt. Entweder ist die Anmeldung vorübergehend gesperrt (zu viele Versuche), dann später erneut versuchen, oder die Seite hat sich geändert und die Integration braucht ein Update.",
@@ -60,6 +61,7 @@
     }
   },
   "exceptions": {
+    "access_denied": {"message": "Grünbeck hat die Anmeldung angenommen, aber den Zugriff auf die Gerätedaten verweigert. Melde dich erneut an, sobald der Zugriff wieder funktioniert."},
     "auth_failed": {"message": "Grünbeck hat die gespeicherte Anmeldung abgelehnt. Bitte erneut anmelden."},
     "login_blocked": {"message": "Grünbeck hat nicht die erwartete Anmeldeseite gezeigt. Entweder ist die Anmeldung vorübergehend gesperrt (zu viele Versuche), oder die Seite hat sich geändert und diese Integration braucht ein Update. Bitte erneut anmelden."},
     "cloud_error": {"message": "Fehler der Grünbeck-Cloud: {error}"},
