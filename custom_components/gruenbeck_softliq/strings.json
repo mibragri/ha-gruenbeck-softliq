@@ -39,6 +39,7 @@
       }
     },
     "error": {
+      "access_denied": "Grünbeck accepted the sign-in but refused access to the device data. Try again later. If it stays like this, check the account in the Grünbeck app.",
       "invalid_auth": "Grünbeck rejected the email address or password.",
       "cannot_connect": "The Grünbeck cloud could not be reached.",
       "login_page_changed": "Grünbeck did not show the expected sign-in page. Either the sign-in is blocked for now (too many attempts), then try again later, or the page has changed and this integration needs an update.",
@@ -60,6 +61,7 @@
     }
   },
   "exceptions": {
+    "access_denied": {"message": "Grünbeck accepted the sign-in but refused access to the device data. Sign in again once access works."},
     "auth_failed": {"message": "Grünbeck rejected the stored sign-in. Sign in again."},
     "login_blocked": {"message": "Grünbeck did not show the expected sign-in page. Either the sign-in is blocked for now (too many attempts), or the page has changed and this integration needs an update. Sign in again."},
     "cloud_error": {"message": "Grünbeck cloud error: {error}"},

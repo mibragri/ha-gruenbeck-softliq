@@ -16,6 +16,7 @@ from custom_components.gruenbeck_softliq.client import (
     CloudResponseError,
     DeviceError,
     LoginPageChangedError,
+    TokenRejectedError,
     TokenSet,
 )
 from custom_components.gruenbeck_softliq.client.api import Api
@@ -102,8 +103,9 @@ async def test_persistent_401_starts_reauth_and_stops_polling(
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
         assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
-        assert isinstance(coordinator.last_exception.__cause__, AuthError)
-        assert coordinator.last_exception.translation_key == "auth_failed"
+        assert isinstance(coordinator.last_exception.__cause__, TokenRejectedError)
+        assert coordinator.last_exception.translation_domain == DOMAIN
+        assert coordinator.last_exception.translation_key == "access_denied"
         assert any(
             flow["context"]["source"] == "reauth"
             and flow["context"]["entry_id"] == setup_integration.entry_id
@@ -198,6 +200,7 @@ async def test_history_sign_in_failure_needs_reauth(hass, setup_integration, cli
     client.history_error = AuthError("rejected")
     await coordinator.async_refresh()
     assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+    assert coordinator.last_exception.translation_key == "auth_failed"
 
 
 async def test_errors_present_at_setup_fire_no_event(hass, entry, client):

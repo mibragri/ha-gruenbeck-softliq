@@ -23,6 +23,7 @@ from .client import (
     LiveStartError,
     LoginPageChangedError,
     SoftenerDevice,
+    TokenRejectedError,
     WriteError,
     mask,
 )
@@ -105,6 +106,10 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             device = await self.client.device(self.device_id)
             parameters = await self.client.parameters(self.device_id)
             salt, water = await self._fetch_history()
+        except TokenRejectedError as err:
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="access_denied"
+            ) from err
         except AuthError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="auth_failed"
@@ -258,6 +263,10 @@ class GruenbeckCoordinator(DataUpdateCoordinator[SoftenerData]):
             values = await self.client.live(
                 self.device_id, self.data.device.serial, LIVE_DURATION_S
             )
+        except TokenRejectedError as err:
+            if self._shutdown:
+                return
+            self._live_failed(str(err))
         except AuthError, LoginPageChangedError:
             if not self._shutdown:
                 self._stop_live_for_sign_in()

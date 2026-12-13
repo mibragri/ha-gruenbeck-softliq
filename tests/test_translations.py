@@ -11,12 +11,13 @@ def load(name: str):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
-def keys(tree, prefix=""):
+def keys_and_placeholders(tree, prefix=""):
     if isinstance(tree, dict):
         for key, value in tree.items():
-            yield from keys(value, f"{prefix}.{key}" if prefix else key)
+            path = f"{prefix}.{key}" if prefix else key
+            yield from keys_and_placeholders(value, path)
     else:
-        yield prefix
+        yield prefix, sorted(re.findall(r"\{[^{}]+\}", tree))
 
 
 def test_english_translation_is_strings_json():
@@ -25,9 +26,9 @@ def test_english_translation_is_strings_json():
     ).read_bytes()
 
 
-def test_german_translation_has_the_same_keys():
-    assert sorted(keys(load("translations/de.json"))) == sorted(
-        keys(load("strings.json"))
+def test_german_translation_has_the_same_keys_and_placeholders():
+    assert dict(keys_and_placeholders(load("translations/de.json"))) == dict(
+        keys_and_placeholders(load("strings.json"))
     )
 
 

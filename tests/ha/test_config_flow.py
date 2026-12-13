@@ -1,7 +1,9 @@
 """Setup, credential takeover from gruenbeck_cloud, reauth and reconfigure."""
 
 from dataclasses import replace
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlsplit
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -12,6 +14,7 @@ from custom_components.gruenbeck_softliq.client import (
     LoginPageChangedError,
     TokenSet,
 )
+from custom_components.gruenbeck_softliq.client.transport import Response, Transport
 from custom_components.gruenbeck_softliq.config_flow import validate_account
 from custom_components.gruenbeck_softliq.const import (
     CONF_DEVICE_ID,
@@ -24,8 +27,33 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
 
 VALIDATE = "custom_components.gruenbeck_softliq.config_flow.validate_account"
+CLIENT = "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient"
 SETUP = "custom_components.gruenbeck_softliq.async_setup_entry"
 CREDS = {CONF_USERNAME: "owner@example.invalid", CONF_PASSWORD: "correct-password"}
+DEVICE = '{"id":"dev-0001","serialNumber":"SN0000TEST","series":"softliQ.D"}'
+LISTED = Response(200, {}, f"[{DEVICE}]")
+DENIED = Response(401, {}, "")
+TOKENS = TokenSet("acc-flow", "ref-flow", 4102444800.0, "/tenant")
+REFRESH = Response(200, {}, '{"access_token":"new","expires_on":4102444800}')
+
+
+def signed_in_requests(*responses):
+    """Run the real sign-in and API retry logic against scripted HTTP answers."""
+    return patch.object(
+        Transport,
+        "request",
+        side_effect=[
+            Response(
+                200,
+                {},
+                'var SETTINGS = {"csrf":"x","transId":"x","hosts":{"tenant":"/tenant","policy":"p"}};',
+            ),
+            Response(200, {}, '{"status":"200"}'),
+            Response(302, {"Location": "app://auth?code=ok"}, ""),
+            Response(200, {}, json.dumps(TOKENS.as_dict())),
+            *responses,
+        ],
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -114,6 +142,22 @@ async def test_errors(hass, error, key):
     assert result["errors"] == {"base": key}
 
 
+async def test_device_list_refuses_fresh_token(hass):
+    result = await start(hass)
+    with signed_in_requests(DENIED, REFRESH, DENIED) as request:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], CREDS
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "credentials"
+    assert result["errors"] == {"base": "access_denied"}
+    assert [urlsplit(c.args[1]).path for c in request.await_args_list[4:]] == [
+        "/api/devices",
+        "/tenant/oauth2/v2.0/token",
+        "/api/devices",
+    ]
+
+
 async def test_no_devices(hass):
     result = await start(hass)
     with patch(VALIDATE, AsyncMock(return_value=[])):
@@ -160,10 +204,17 @@ async def test_reauth(hass, entry, client):
     )
     result = await entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
-    with patch(VALIDATE, AsyncMock(return_value=[client.device_data])):
+    with (
+        patch(CLIENT, return_value=client) as factory,
+        patch.object(hass.config_entries, "async_reload") as reload_entry,
+    ):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_PASSWORD: "new-password"}
         )
+        await hass.async_block_till_done()
+    factory.assert_called_once()
+    assert client.calls == ["devices", "device"]
+    reload_entry.assert_awaited_once_with(entry.entry_id)
     assert (
         result["type"] is FlowResultType.ABORT
         and result["reason"] == "reauth_successful"
@@ -172,16 +223,48 @@ async def test_reauth(hass, entry, client):
     assert entry.data[CONF_TOKENS] is None
 
 
+@pytest.mark.parametrize("step", ["reauth_confirm", "reconfigure"])
+async def test_device_refuses_fresh_token(hass, entry, step):
+    entry.add_to_hass(hass)
+    before = dict(entry.data)
+    credentials = {CONF_PASSWORD: "new-password"}
+    if step == "reauth_confirm":
+        result = await entry.start_reauth_flow(hass)
+    else:
+        result = await entry.start_reconfigure_flow(hass)
+        credentials[CONF_USERNAME] = "new@example.invalid"
+    with (
+        signed_in_requests(LISTED, DENIED, REFRESH, DENIED) as request,
+        patch.object(hass.config_entries, "async_reload") as reload_entry,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], credentials
+        )
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == step
+    assert result["errors"] == {"base": "access_denied"}
+    assert dict(entry.data) == before
+    reload_entry.assert_not_called()
+    assert [urlsplit(c.args[1]).path for c in request.await_args_list[4:]] == [
+        "/api/devices",
+        "/api/devices/dev-0001/",
+        "/tenant/oauth2/v2.0/token",
+        "/api/devices/dev-0001/",
+    ]
+
+
 async def test_reauth_wrong_account(hass, entry, client):
     entry.add_to_hass(hass)
     before = dict(entry.data)
     result = await entry.start_reauth_flow(hass)
-    other = replace(client.device_data, id="dev-9999")
-    with patch(VALIDATE, AsyncMock(return_value=[other])):
+    client.device_data = replace(client.device_data, id="dev-9999")
+    with patch(CLIENT, return_value=client):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_PASSWORD: "x"}
         )
     assert result["reason"] == "wrong_account"
+    assert client.calls == ["devices"]
     assert dict(entry.data) == before
 
 
@@ -202,12 +285,13 @@ async def test_reconfigure_wrong_account(hass, entry, client):
     entry.add_to_hass(hass)
     before = dict(entry.data)
     result = await entry.start_reconfigure_flow(hass)
-    other = replace(client.device_data, id="dev-9999")
-    with patch(VALIDATE, AsyncMock(return_value=[other])):
+    client.device_data = replace(client.device_data, id="dev-9999")
+    with patch(CLIENT, return_value=client):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], CREDS
         )
     assert result["reason"] == "wrong_account"
+    assert client.calls == ["devices"]
     assert dict(entry.data) == before
 
 
@@ -220,10 +304,7 @@ async def test_validate_account_detaches_session(hass, client):
             "custom_components.gruenbeck_softliq.config_flow.create_session",
             return_value=session,
         ),
-        patch(
-            "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient",
-            return_value=fake,
-        ),
+        patch(CLIENT, return_value=fake),
     ):
         assert await validate_account(hass, "u", "p") == [client.device_data]
     session.detach.assert_called_once_with()
@@ -239,10 +320,7 @@ async def test_validate_account_detaches_session_on_error(hass):
             "custom_components.gruenbeck_softliq.config_flow.create_session",
             return_value=session,
         ),
-        patch(
-            "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient",
-            return_value=fake,
-        ),
+        patch(CLIENT, return_value=fake),
         pytest.raises(AuthError),
     ):
         await validate_account(hass, "u", "p")
@@ -262,47 +340,31 @@ async def test_reauth_shows_login_page_changed(hass, entry):
     }
 
 
-TOKENS = TokenSet(
-    "acc-flow", "ref-flow", 4102444800.0, "/tenant.example/B2C_1A_SignInUp"
-)
-
-
-def signing_in(devices):
-    """validate_account stand-in that reports tokens like a real sign-in."""
-
-    async def validate(hass, username, password, *, on_tokens=None):
-        if on_tokens is not None:
-            on_tokens(TOKENS)
-        return devices
-
-    return validate
-
-
-async def test_sign_in_tokens_are_kept_for_setup(hass, client):
+async def test_sign_in_tokens_are_kept_for_setup(hass):
     """Setup reuses the flow's tokens instead of sending the password a second time."""
     result = await start(hass)
-    with patch(VALIDATE, signing_in([client.device_data])):
+    with signed_in_requests(LISTED):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], CREDS
         )
     assert result["data"][CONF_TOKENS] == TOKENS.as_dict()
 
 
-async def test_reauth_keeps_new_tokens(hass, entry, client):
+async def test_reauth_keeps_tokens_refreshed_during_device_read(hass, entry):
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass)
-    with patch(VALIDATE, signing_in([client.device_data])):
+    with signed_in_requests(LISTED, DENIED, REFRESH, Response(200, {}, DEVICE)):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_PASSWORD: "new-password"}
         )
     assert result["reason"] == "reauth_successful"
-    assert entry.data[CONF_TOKENS] == TOKENS.as_dict()
+    assert entry.data[CONF_TOKENS] == replace(TOKENS, access_token="new").as_dict()
 
 
-async def test_reconfigure_keeps_new_tokens(hass, entry, client):
+async def test_reconfigure_keeps_new_tokens(hass, entry):
     entry.add_to_hass(hass)
     result = await entry.start_reconfigure_flow(hass)
-    with patch(VALIDATE, signing_in([client.device_data])):
+    with signed_in_requests(LISTED, Response(200, {}, DEVICE)):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
             {CONF_USERNAME: "new@example.invalid", CONF_PASSWORD: "p"},
@@ -321,10 +383,7 @@ async def test_validate_account_reports_tokens(hass, client):
             "custom_components.gruenbeck_softliq.config_flow.create_session",
             return_value=session,
         ),
-        patch(
-            "custom_components.gruenbeck_softliq.config_flow.GruenbeckClient",
-            return_value=fake,
-        ) as factory,
+        patch(CLIENT, return_value=fake) as factory,
     ):
         await validate_account(hass, "u", "p", on_tokens=saved.append)
     assert factory.call_args.kwargs["on_tokens"] == saved.append

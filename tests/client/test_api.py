@@ -10,6 +10,7 @@ from custom_components.gruenbeck_softliq.client.errors import (
     AuthError,
     CloudResponseError,
     LiveStartError,
+    TokenRejectedError,
     WriteError,
 )
 from custom_components.gruenbeck_softliq.client.transport import Transport
@@ -98,15 +99,16 @@ async def test_negotiate(api):
     assert await api.negotiate() == "ws-token-fake"
 
 
-async def test_persistent_401_raises_auth_error_after_one_refresh(api, state):
+async def test_persistent_401_raises_token_rejected_after_one_refresh(api, state):
     await api.devices()  # Sign in before counting the refresh.
     state.calls.clear()
     tokens_before = state.token_counter
     path = "/api/devices/dev-0001/"
     state.overrides[path] = (401, '{"error":"unauthorized"}')
 
-    with pytest.raises(AuthError) as err:
+    with pytest.raises(TokenRejectedError) as err:
         await api.device("dev-0001")
+    assert isinstance(err.value, AuthError)
     assert "dev-0001" not in str(err.value)
     assert (
         str(err.value) == "GET /api/devices/<device>/ unauthorized after token refresh"
@@ -125,7 +127,7 @@ async def test_persistent_401_raises_auth_error_after_one_refresh(api, state):
 
 async def test_persistent_401_records_both_live_answers_without_bodies(api, state):
     state.overrides["/api/realtime/negotiate"] = (401, "unauthorized")
-    with pytest.raises(AuthError):
+    with pytest.raises(TokenRejectedError):
         await api.negotiate()
     assert [(r["status"], r["body"]) for r in api.recent_live] == [
         (401, None),

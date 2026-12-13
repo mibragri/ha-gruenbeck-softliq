@@ -14,6 +14,7 @@ from custom_components.gruenbeck_softliq.client import (
     CloudResponseError,
     LiveStartError,
     LoginPageChangedError,
+    TokenRejectedError,
 )
 from custom_components.gruenbeck_softliq.const import DOMAIN
 from homeassistant.helpers import issue_registry as ir
@@ -41,6 +42,28 @@ async def test_fault_and_slower_retry(hass, freezer, setup_integration, client):
     assert client.calls.count("live") == 1
     await advance(hass, freezer, 600)
     assert client.calls.count("live") == 2
+
+
+async def test_live_token_rejected_retries_without_reauth(
+    hass, freezer, setup_integration, client, caplog
+):
+    coordinator = setup_integration.runtime_data
+    await advance(hass, freezer, 11)
+    assert coordinator.data.live_ok
+    client.live_error = TokenRejectedError("access refused for dev-0001 / SN0000TEST")
+    await advance(hass, freezer, 301)
+    assert not hass.config_entries.flow.async_progress()
+    assert not coordinator.data.live_ok
+    assert coordinator.data.live_fault_since is not None
+    assert "Live session failed: access refused for <device> / <device>" in caplog.text
+
+    client.live_error = None
+    await advance(hass, freezer, 301)
+    assert client.calls.count("live") == 2
+    await advance(hass, freezer, 600)
+    assert client.calls.count("live") == 3
+    assert coordinator.data.live_ok
+    assert coordinator.data.live_fault_since is None
 
 
 async def test_repair_issue_after_three_hours_and_cleared(
@@ -136,6 +159,7 @@ async def test_unexpected_error_is_logged_and_loop_continues(
         RuntimeError("Session is closed"),
         CloudConnectionError("POST /api/realtime/negotiate: ClientConnectionError"),
         AuthError("rejected"),
+        TokenRejectedError("access refused"),
     ],
 )
 async def test_unload_during_live_session_stops_the_loop(
