@@ -3,9 +3,12 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import logging
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant_custom_component.common import (
+    async_capture_events,
+    async_fire_time_changed,
+)
 
 from custom_components.gruenbeck_softliq.client import (
     AuthError,
@@ -13,7 +16,11 @@ from custom_components.gruenbeck_softliq.client import (
     CloudResponseError,
     DeviceError,
     LoginPageChangedError,
+    TokenSet,
 )
+from custom_components.gruenbeck_softliq.client.api import Api
+from custom_components.gruenbeck_softliq.client.auth import Auth
+from custom_components.gruenbeck_softliq.client.transport import Response, Transport
 from custom_components.gruenbeck_softliq.const import DOMAIN, EVENT_ERROR
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -76,12 +83,38 @@ async def test_login_page_changed_needs_reauth(hass, setup_integration, client):
     )
 
 
-async def test_auth_error_needs_reauth(hass, setup_integration, client):
+async def test_persistent_401_starts_reauth_and_stops_polling(
+    hass, freezer, setup_integration, client
+):
     coordinator = setup_integration.runtime_data
-    client.error = AuthError("rejected")
-    await coordinator.async_refresh()
-    assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
-    assert coordinator.last_exception.translation_key == "auth_failed"
+    transport = MagicMock(spec=Transport)
+    rejected = Response(401, {}, "")
+    transport.request.side_effect = [
+        rejected,
+        Response(200, {}, '{"access_token":"new","expires_in":3600}'),
+        rejected,
+    ]
+    tokens = TokenSet("old", "refresh", float("inf"), "/tenant")
+    api = Api(transport, Auth(transport, "user", "password", tokens=tokens))
+
+    with patch.object(client, "device", api.device):
+        freezer.tick(timedelta(minutes=7))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+        assert isinstance(coordinator.last_exception.__cause__, AuthError)
+        assert coordinator.last_exception.translation_key == "auth_failed"
+        assert any(
+            flow["context"]["source"] == "reauth"
+            and flow["context"]["entry_id"] == setup_integration.entry_id
+            for flow in hass.config_entries.flow.async_progress()
+        )
+
+        # Beyond both the normal interval and the longest backoff.
+        freezer.tick(timedelta(minutes=11))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert transport.request.await_count == 3
 
 
 async def test_cloud_error_is_translated(hass, setup_integration, client):

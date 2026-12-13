@@ -1,5 +1,6 @@
 """The diagnostics download contains no personal data or secrets."""
 
+from dataclasses import replace
 import json
 from unittest.mock import patch
 
@@ -7,6 +8,7 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
 
+from custom_components.gruenbeck_softliq.client import REDACTED
 from custom_components.gruenbeck_softliq.const import CONF_TOKENS
 
 
@@ -67,6 +69,30 @@ async def test_diagnostics_redacted(hass, hass_client, entry, client):
     assert any(
         r["path"] == "/api/realtime/negotiate" for r in result["recent_responses"]
     )
+
+
+async def test_diagnostics_hide_device_name_and_response_text(
+    hass, hass_client, setup_integration, client
+):
+    client.device_data = replace(client.device_data, name="Familie Testmann")
+    await setup_integration.runtime_data.async_refresh()
+    body = "<html>Kontakt: test.person@example.invalid</html>"
+    client.extra_recent = [
+        {"method": "GET", "path": "/api/other", "status": 200, "body": body}
+    ]
+
+    result = await get_diagnostics_for_config_entry(
+        hass, hass_client, setup_integration
+    )
+    text = json.dumps(result)
+    for secret in ("Testmann", "example.invalid", "test.person"):
+        assert secret not in text
+    assert f"<non-JSON text, {len(body)} characters>" in text
+    assert result["device"]["name"] == REDACTED
+    recent = result["recent_responses"]
+    assert recent[0]["body"]["name"] == REDACTED
+    assert recent[0]["body"]["nextRegeneration"] == "2030-01-02T03:04:00"
+    assert client.extra_recent[0]["body"] == body
 
 
 async def test_short_secrets_do_not_mangle_values(hass, hass_client, entry, client):

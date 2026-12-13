@@ -26,6 +26,14 @@ def _plain(value: Any) -> Any:
     return value
 
 
+def _diagnostic_response(response: dict[str, Any]) -> dict[str, Any]:
+    """Replace text bodies before redaction without changing the client's record."""
+    body = response["body"]
+    if isinstance(body, str):
+        return {**response, "body": f"<non-JSON text, {len(body)} characters>"}
+    return response
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: GruenbeckConfigEntry
 ) -> dict[str, Any]:
@@ -42,6 +50,7 @@ async def async_get_config_entry_diagnostics(
         str(tokens.get("refresh_token") or ""),
     ]
     secrets = [secret for secret in candidates if len(secret) >= MIN_SECRET_LENGTH]
+    recent = [_diagnostic_response(r) for r in coordinator.client.recent_responses()]
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "device": redact(_plain(asdict(data.device)), secrets),
@@ -56,5 +65,5 @@ async def async_get_config_entry_diagnostics(
             "salt": len(data.salt_history),
             "water": len(data.water_history),
         },
-        "recent_responses": redact(coordinator.client.recent_responses(), secrets),
+        "recent_responses": redact(recent, secrets),
     }

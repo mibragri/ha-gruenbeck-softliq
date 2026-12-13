@@ -37,7 +37,8 @@ def test_redact_keys_and_secrets():
     }
     out = redact(data, ["SN0000TEST", "dev-0001", ""])
     assert out["id"] == REDACTED and out["serialNumber"] == REDACTED
-    assert out["name"] == f"softliQ {REDACTED}"
+    assert out["name"] == REDACTED
+    assert "SN0000TEST" not in repr(out)
     assert out["nested"][0] == {
         "accessToken": REDACTED,
         "pmailadress": REDACTED,

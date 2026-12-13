@@ -13,6 +13,7 @@ SENSITIVE_KEYS = frozenset(
         "password",
         "signinname",
         "username",
+        "name",
         "email",
         "serialnumber",
         "serial",

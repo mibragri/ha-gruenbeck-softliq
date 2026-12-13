@@ -7,6 +7,7 @@ import pytest
 from custom_components.gruenbeck_softliq.client.api import Answer, Api, same_value
 from custom_components.gruenbeck_softliq.client.auth import Auth
 from custom_components.gruenbeck_softliq.client.errors import (
+    AuthError,
     CloudResponseError,
     LiveStartError,
     WriteError,
@@ -97,16 +98,39 @@ async def test_negotiate(api):
     assert await api.negotiate() == "ws-token-fake"
 
 
-async def test_401_after_refresh_error_hides_device(api, state):
-    class Never(set):
-        def __contains__(self, item):
-            return False
+async def test_persistent_401_raises_auth_error_after_one_refresh(api, state):
+    await api.devices()  # Sign in before counting the refresh.
+    state.calls.clear()
+    tokens_before = state.token_counter
+    path = "/api/devices/dev-0001/"
+    state.overrides[path] = (401, '{"error":"unauthorized"}')
 
-    state.access_tokens = Never()
-    with pytest.raises(CloudResponseError) as err:
+    with pytest.raises(AuthError) as err:
         await api.device("dev-0001")
-    assert err.value.status == 401
     assert "dev-0001" not in str(err.value)
+    assert (
+        str(err.value) == "GET /api/devices/<device>/ unauthorized after token refresh"
+    )
+    assert state.token_counter == tokens_before + 1
+    assert state.calls == [
+        ("GET", path),
+        ("POST", f"{TENANT}/oauth2/v2.0/token"),
+        ("GET", path),
+    ]
+    assert [r["body"] for r in api.recent if r["status"] == 401] == [
+        {"error": "unauthorized"},
+        {"error": "unauthorized"},
+    ]
+
+
+async def test_persistent_401_records_both_live_answers_without_bodies(api, state):
+    state.overrides["/api/realtime/negotiate"] = (401, "unauthorized")
+    with pytest.raises(AuthError):
+        await api.negotiate()
+    assert [(r["status"], r["body"]) for r in api.recent_live] == [
+        (401, None),
+        (401, None),
+    ]
 
 
 SLASH_ID = "softliQ.D/SN0000SLASH"
