@@ -1,6 +1,7 @@
 {
   "domain": "gruenbeck_softliq",
   "name": "Grünbeck softliQ (unofficial)",
+  "categories": ["water.water_treatment"],
   "codeowners": ["@mibragri"],
   "config_flow": true,
   "documentation": "https://github.com/mibragri/ha-gruenbeck-softliq",
